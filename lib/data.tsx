@@ -44,6 +44,17 @@ import {
   type Transaction,
 } from "./types";
 
+/** সিঙ্ক স্ট্যাটাস যাচাই করতে হবে এমন সব listener-এর চাবি */
+const SYNC_KEYS = [
+  "settings",
+  "transactions",
+  "templates",
+  "contacts",
+  "debts",
+  "folders",
+  "trash",
+] as const;
+
 export type TxInput = Pick<
   Transaction,
   | "type"
@@ -377,17 +388,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const isLocalRef = useRef(isLocal);
   isLocalRef.current = isLocal;
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const online = () => setSynced(true);
-    const offline = () => setSynced(false);
-    if (!navigator.onLine) setSynced(false);
-    window.addEventListener("online", online);
-    window.addEventListener("offline", offline);
-    return () => {
-      window.removeEventListener("online", online);
-      window.removeEventListener("offline", offline);
-    };
+  /** প্রতিটি listener-এর ক্যাশ/পেন্ডিং অবস্থা — সবগুলো সার্ভার-ব্যাকড হলেই green */
+  const syncCache = useRef<Record<string, boolean>>({});
+  const syncPending = useRef<Record<string, boolean>>({});
+
+  const markSync = useCallback((key: string, fromCache: boolean, pending: boolean) => {
+    syncCache.current[key] = fromCache;
+    syncPending.current[key] = pending;
+    const ok = SYNC_KEYS.every(
+      (k) => syncCache.current[k] === false && syncPending.current[k] === false,
+    );
+    setSynced(ok);
   }, []);
 
   useEffect(() => {
@@ -411,6 +422,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const unsubs: (() => void)[] = [];
     setReady(false);
     setError(null);
+    syncCache.current = {};
+    syncPending.current = {};
+    setSynced(false);
 
     (async () => {
       const services = await firebaseReady();
@@ -419,15 +433,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const u = user.uid;
       const root = doc(db, "users", u);
 
-      let arrived = 0;
+      const arrived = new Set<string>();
       // ১ root + ৬ কালেকশন (transactions, templates, contacts, debts, folders, trash)
-      const done = () => {
-        arrived++;
-        if (arrived >= 7 && active) setReady(true);
+      const done = (key: string) => {
+        arrived.add(key);
+        if (arrived.size >= SYNC_KEYS.length && active) setReady(true);
       };
       const fail = (err: unknown) => {
         console.error(err);
         if (!active) return;
+        setSynced(false);
         setError(
           "ডেটা লোড করা যাচ্ছে না। Firebase-এর Firestore Rules ঠিক আছে কিনা দেখুন (README-তে নিয়ম দেওয়া আছে)।",
         );
@@ -437,6 +452,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       unsubs.push(
         onSnapshot(
           root,
+          { includeMetadataChanges: true },
           (snap) => {
             const st = snap.data()?.settings as Partial<Settings> | undefined;
             const merged: Settings = {
@@ -446,15 +462,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
               accounts: st?.accounts?.length ? st.accounts : DEFAULT_SETTINGS.accounts,
             };
             setData((prev) => ({ ...prev, settings: merged }));
-            setSynced(!snap.metadata.fromCache);
+            markSync("settings", snap.metadata.fromCache, snap.metadata.hasPendingWrites);
             if (!snap.exists()) {
               setDoc(root, { settings: DEFAULT_SETTINGS, createdAt: Date.now() }, { merge: true }).catch(
                 fail,
               );
             }
-            done();
+            done("settings");
           },
-          fail,
+          (err) => {
+            fail(err);
+            markSync("settings", true, false);
+          },
         ),
       );
 
@@ -470,13 +489,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
         unsubs.push(
           onSnapshot(
             q,
+            { includeMetadataChanges: true },
             (snap) => {
               const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as AppData[K];
               setData((prev) => ({ ...prev, [name]: rows }));
-              setSynced(!snap.metadata.fromCache);
-              done();
+              markSync(name, snap.metadata.fromCache, snap.metadata.hasPendingWrites);
+              done(name);
             },
-            fail,
+            (err) => {
+              fail(err);
+              markSync(name, true, false);
+            },
           ),
         );
       };
@@ -499,7 +522,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       unsubs.forEach((fn) => fn());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, authLoading, isLocal]);
+  }, [user?.uid, authLoading, isLocal, markSync]);
 
   // লোকাল মোডে অটো-সেভ
   useEffect(() => {
