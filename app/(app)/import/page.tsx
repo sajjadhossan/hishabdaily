@@ -35,7 +35,8 @@ import { canonicalPerson, type MergeReport, mergeBatches } from "@/lib/importers
 import { knownFingerprints, recordImport, wasImported } from "@/lib/importers/history";
 import { rowFingerprint } from "@/lib/importers/normalize";
 import { parseImportFile } from "@/lib/importers/parse-file";
-import { filterDuplicates, kindLabel } from "@/lib/importers/parse-tabular";
+import { filterDuplicates, kindLabel, rowsFromFreeText } from "@/lib/importers/parse-tabular";
+import { buildReconcileReport, type ReconcileNode } from "@/lib/importers/reconcile";
 import type {
   ImportKind,
   ParsedBatch,
@@ -100,6 +101,48 @@ function downloadText(filename: string, content: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
+function ReconcileTreeView({
+  nodes,
+  bengaliNumerals,
+  depth = 0,
+}: {
+  nodes: ReconcileNode[];
+  bengaliNumerals: boolean;
+  depth?: number;
+}) {
+  if (!nodes.length) return null;
+  return (
+    <ul className={depth ? "ml-3 border-l border-line pl-3" : "space-y-1"}>
+      {nodes.map((node) => (
+        <li key={node.key} className="py-0.5 text-[11.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-ink">
+              {depth === 0 ? (
+                <b>📁 {node.label}</b>
+              ) : depth === 1 ? (
+                <b>📂 {node.label}</b>
+              ) : depth === 2 ? (
+                <b>🗓 {node.label}</b>
+              ) : (
+                <span className="text-muted">• {node.label}</span>
+              )}
+              <span className="ml-1.5 text-[10px] text-muted">({node.count})</span>
+            </span>
+            <b className="tabular text-ink">{formatMoney(node.amount, { bengali: bengaliNumerals })}</b>
+          </div>
+          {node.children.length ? (
+            <ReconcileTreeView
+              nodes={node.children}
+              bengaliNumerals={bengaliNumerals}
+              depth={depth + 1}
+            />
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function batchToCsv(rows: ParsedRow[]): string {
   const quote = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const lines = [["তারিখ", "ধরন", "খাত", "বিবরণ", "টাকা", "অ্যাকাউন্ট"].map(quote).join(",")];
@@ -146,6 +189,7 @@ export default function ImportPage() {
     persons: true,
     ceremonies: true,
   });
+  const [includeAllKinds, setIncludeAllKinds] = useState(false);
 
   const categoryNames = useMemo(() => {
     const base = settings.categories.map((c) => c.name);
@@ -192,9 +236,39 @@ export default function ImportPage() {
     };
   }, [batch, draft, mergeReport]);
 
+  /** ফোল্ডার → সাব-ফোল্ডার → ইভেন্টভিত্তিক তিন-way মিল যাচাই */
+  const reconcile = useMemo(() => {
+    if (!batch || !draft.length) return null;
+    const declaredTotals = (mergeReport?.declaredTotals || []).map((v) => Math.round(v * 100) / 100);
+    if (!declaredTotals.length && batch.meta.declaredTotal != null) {
+      declaredTotals.push(Math.round(batch.meta.declaredTotal * 100) / 100);
+    }
+    const sourceText = sources.length
+      ? sources.map((s) => s.meta.sourceText || "").filter(Boolean).join("\n")
+      : batch.meta.sourceText;
+    return buildReconcileReport(draft, declaredTotals, sourceText, includeAllKinds);
+  }, [batch, draft, mergeReport, sources, includeAllKinds]);
+
   const patch = useCallback((id: string, change: Partial<ParsedRow>) => {
     setDraft((prev) => prev.map((r) => (r.id === id ? { ...r, ...change } : r)));
   }, []);
+
+  /** অপড়া লাইন থেকে লেনদেন বানিয়ে রিভিউতে যোগ করা */
+  const addUnmatched = useCallback(
+    (line: string) => {
+      if (!batch) return;
+      const sourceType =
+        batch.meta.parser === "ocr" ? "ocr" : batch.meta.parser === "pdf" ? "pdf" : "text";
+      const found = rowsFromFreeText(line, `${batch.sourceName}-unmatched`, { sourceType });
+      if (!found.length) {
+        toast("এই লাইন থেকে টাকা শনাক্ত করা যায়নি — নিজে যোগ করুন।", "error");
+        return;
+      }
+      setDraft((prev) => [...prev, { ...found[0], id: uid(), selected: true }]);
+      toast("লাইনটি রিভিউতে যোগ করা হয়েছে।", "success");
+    },
+    [batch, toast],
+  );
 
   /** ফোল্ডার → খাত → পার্সন তৈরি করে রো-ভিত্তিক পার্সন ম্যাপ ফেরত দেয় */
   const applySetup = useCallback(
@@ -397,7 +471,11 @@ export default function ImportPage() {
           warnings: parsed.flatMap((p) => p.warnings.map((w) => `${p.sourceName}: ${w}`)),
           sourceName: parsed.map((p) => p.sourceName).join(" + "),
           fileHash: parsed.map((p) => p.fileHash).join("|"),
-          meta: { ...primary.meta, declaredTotal: declared },
+          meta: {
+            ...primary.meta,
+            declaredTotal: declared,
+            sourceText: parsed.map((p) => p.meta.sourceText || "").filter(Boolean).join("\n"),
+          },
         };
 
         // আগের ইম্পোর্ট + বর্তমান লেনদেন — দুই জায়গা থেকে ডুপ্লিকেট চেক
@@ -583,6 +661,123 @@ export default function ImportPage() {
               <p className="text-[11.5px] text-muted">এই ফাইলে লেখা মোট পাওয়া যায়নি।</p>
             )}
           </div>
+        </Card>
+      ) : null}
+
+      {/* স্তরভিত্তিক পারফেক্ট ম্যাচ */}
+      {batch && reconcile ? (
+        <Card
+          className={`mt-4 p-4 ${
+            reconcile.perfect ? "border-brand/40 bg-brand-soft/30" : "border-line"
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {reconcile.perfect ? (
+                <CheckCircle2 className="size-4 shrink-0 text-brand" />
+              ) : (
+                <Info className="size-4 shrink-0 text-warn" />
+              )}
+              <div>
+                <p className="text-[12px] font-bold text-ink">পারফেক্ট ম্যাচ — স্তরভিত্তিক হিসাব</p>
+                <p className="text-[10.5px] text-muted">ফোল্ডার → সাব-ফোল্ডার → ইভেন্ট → লেনদেন</p>
+              </div>
+            </div>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                reconcile.perfect ? "bg-brand-soft text-brand" : "bg-warn/10 text-warn"
+              }`}
+            >
+              {reconcile.perfect ? "✅ পারফেক্ট" : "⚠️ মিল সম্পন্ন হয়নি"}
+            </span>
+          </div>
+
+          <div className="mt-3 grid gap-1.5 text-[11.5px] text-muted sm:grid-cols-2">
+            <p>
+              নির্বাচিত <b className="tabular text-ink">{reconcile.tree.reduce((s, n) => s + n.count, 0)} টি</b> ={" "}
+              <b className="tabular text-ink">{formatMoney(reconcile.total, { bengali: settings.bengaliNumerals })}</b>
+            </p>
+            <p>
+              সাব-টোটালের যোগফল{" "}
+              <b className="tabular text-ink">{formatMoney(reconcile.subtotalSum, { bengali: settings.bengaliNumerals })}</b>
+            </p>
+            <p>
+              ফাইলে লেখা মোট{" "}
+              <b className="tabular text-ink">
+                {reconcile.declaredTotal != null
+                  ? formatMoney(reconcile.declaredTotal, { bengali: settings.bengaliNumerals })
+                  : "পাওয়া যায়নি"}
+              </b>
+            </p>
+            <p>
+              পার্থক্য{" "}
+              <b className={`tabular ${reconcile.declaredOk ? "text-brand" : "text-warn"}`}>
+                {reconcile.difference != null
+                  ? formatMoney(Math.abs(reconcile.difference), { bengali: settings.bengaliNumerals })
+                  : "—"}
+              </b>
+            </p>
+          </div>
+
+          <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg bg-surface-2/50 p-2.5">
+            <input
+              type="checkbox"
+              checked={includeAllKinds}
+              onChange={(e) => setIncludeAllKinds(e.target.checked)}
+              className="mt-0.5 size-4 accent-[rgb(var(--brand))]"
+            />
+            <span className="text-[11px] leading-relaxed text-muted">
+              মোটের সাথে <b className="text-ink">সব ধরনের লেনদেন</b> যোগ করো (আয় ও দেনা-পাওনাসহ)। বন্ধ থাকলে শুধু খরচ যোগ হয়।
+              <span className="mt-0.5 block">
+                খরচ {formatMoney(reconcile.byKind.expense, { bengali: settings.bengaliNumerals })} · আয়{" "}
+                {formatMoney(reconcile.byKind.income, { bengali: settings.bengaliNumerals })} · দেনা-পাওনা{" "}
+                {formatMoney(reconcile.byKind.debt, { bengali: settings.bengaliNumerals })}
+              </span>
+            </span>
+          </label>
+
+          {reconcile.tree.length ? (
+            <div className="mt-3 rounded-xl border border-line bg-surface-2/30 p-3">
+              <ReconcileTreeView
+                nodes={reconcile.tree}
+                bengaliNumerals={settings.bengaliNumerals}
+              />
+            </div>
+          ) : null}
+
+          {reconcile.unmatchedLines.length ? (
+            <div className="mt-3">
+              <p className="text-[11px] font-bold text-warn">
+                অপড়া লাইন ({reconcile.unmatchedLines.length}) — এগুলো মোটে ধরা হয়নি
+              </p>
+              <div className="mt-1.5 space-y-1.5">
+                {reconcile.unmatchedLines.map((line) => (
+                  <div
+                    key={line.id}
+                    className="flex items-center gap-2 rounded-lg border border-warn/30 bg-warn/5 p-2"
+                  >
+                    <p className="min-w-0 flex-1 truncate text-[10.5px] text-ink" title={line.text}>
+                      {line.text}
+                    </p>
+                    <span className="tabular shrink-0 text-[10.5px] text-muted">
+                      {line.amount != null
+                        ? formatMoney(line.amount, { bengali: settings.bengaliNumerals })
+                        : "—"}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => addUnmatched(line.text)}
+                    >
+                      যোগ করো
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </Card>
       ) : null}
 

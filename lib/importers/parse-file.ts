@@ -37,9 +37,11 @@ export async function parseImportFile(
   let engine: string | undefined;
   let skippedLines: number | undefined;
   let declaredTotal: number | undefined;
+  let sourceText = "";
 
   if (ext === "pdf" || file.type === "application/pdf") {
     const result = await parsePdfFile(file, sourceName, onProgress);
+    sourceText = result.text;
     rows = result.rows;
     parser = result.engine === "ocr" ? "ocr" : "pdf";
     pages = result.pages;
@@ -57,6 +59,7 @@ export async function parseImportFile(
   } else if (ext === "json" || file.type === "application/json") {
     onProgress?.({ phase: "ব্যাকআপ পড়ছি…", percent: 30 });
     const text = await file.text();
+    sourceText = text;
     try {
       const result = rowsFromJsonBackup(text, sourceName);
       rows = result.rows;
@@ -72,6 +75,7 @@ export async function parseImportFile(
   } else {
     onProgress?.({ phase: "ফাইল পড়ছি…", percent: 25 });
     const text = (await file.text()).replace(/^\uFEFF/, "");
+    sourceText = text;
     const table = parseDelimited(text);
     const multiColumn = table.rows.some((r) => r.cells.length > 1);
     if (multiColumn) {
@@ -100,6 +104,6 @@ export async function parseImportFile(
     warnings,
     sourceName,
     fileHash,
-    meta: { parser, pages, engine, skippedLines, declaredTotal },
+    meta: { parser, pages, engine, skippedLines, declaredTotal, sourceText },
   };
 }

@@ -69,6 +69,8 @@ export interface ParsedBatch {
     skippedLines?: number;
     /** PDF-এ লেখা মোট টাকা — শনাক্ত করা মোটের সাথে মিলানোর জন্য */
     declaredTotal?: number;
+    /** মূল টেক্সট — স্তরভিত্তিক মিল যাচাই ও অপড়া লাইন ধরতে */
+    sourceText?: string;
   };
 }
 
