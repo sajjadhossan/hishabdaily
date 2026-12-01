@@ -1,0 +1,110 @@
+name: Build Green Preview APK
+
+# Push হলেই Green/Preview APK বানিয়ে rolling "green" prerelease-এ আপলোড করে।
+# অ্যাপের Green চ্যানেল এই release চেক করে।
+
+on:
+  push:
+    branches: [main, feat/**]
+  workflow_dispatch:
+
+concurrency:
+  group: android-green-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Check version sync
+        run: pnpm version:check
+
+      - name: Build static web app
+        run: pnpm build:pages
+
+      - name: Sync Capacitor Android assets
+        run: pnpm exec cap sync android
+
+      - name: Prepare signing keystore
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ] || [ -z "$KS_KEY_PASS" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Android signing secrets নেই — Green APK স্কিপ।"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+          {
+            echo "ANDROID_KEYSTORE_FILE=$PWD/android/app/release.keystore"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS"
+            echo "ANDROID_KEY_ALIAS=$KS_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$KS_KEY_PASS"
+          } >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed release APK
+        if: steps.sign.outputs.ready == 'true'
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Rename & publish Green prerelease
+        if: steps.sign.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          VERSION=$(node -p "require('./version.json').version")
+          CODE=$(node -p "require('./version.json').code")
+          SHORT=$(echo "$SHA" | cut -c1-7)
+          SRC="android/app/build/outputs/apk/release/app-release.apk"
+          mkdir -p dist
+          APK="dist/hishabdaily-v${VERSION}-green-${SHORT}.apk"
+          cp "$SRC" "$APK"
+          cp version.json dist/hishabdaily-version.json
+          cat > release-notes.md <<EOF
+          ## Green Preview — v${VERSION} (build ${CODE})
+          - Branch: ${BRANCH}
+          - Commit: ${SHA}
+          - এটি rolling preview channel। push হলেই আপডেট হতে পারে।
+          EOF
+          if gh release view green --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload green "$APK" dist/hishabdaily-version.json --repo "$REPO" --clobber
+            gh release edit green --repo "$REPO" --prerelease --notes-file release-notes.md --title "Green Preview v${VERSION}+${CODE}"
+          else
+            gh release create green "$APK" dist/hishabdaily-version.json --repo "$REPO" --prerelease --target "$SHA" --title "Green Preview v${VERSION}+${CODE}" --notes-file release-notes.md
+          fi

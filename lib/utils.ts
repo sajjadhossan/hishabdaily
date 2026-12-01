@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bengaliNumerals: false,
   theme: "system",
   autoBackup: true,
+  updateChannel: "stable",
   version: 2,
 };
 

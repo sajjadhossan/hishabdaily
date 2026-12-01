@@ -24,9 +24,11 @@ import {
   openInstallPermissionSettings,
   shouldAutoCheck,
   updaterErrorText,
+  type UpdateChannel,
   type UpdateInfo,
 } from "@/lib/updater";
 import { cn } from "@/lib/utils";
+import { useData } from "@/lib/data";
 
 type Status =
   | "idle"
@@ -39,6 +41,8 @@ type Status =
   | "error";
 
 function useApkUpdate(auto: boolean) {
+  const { settings, updateSettings } = useData();
+  const channel: UpdateChannel = settings.updateChannel === "green" ? "green" : "stable";
   const [status, setStatus] = useState<Status>("idle");
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [error, setError] = useState("");
@@ -51,7 +55,7 @@ function useApkUpdate(auto: boolean) {
       setStatus("checking");
       setError("");
       try {
-        const found = await checkForApkUpdate();
+        const found = await checkForApkUpdate(channel);
         setInfo(found);
         setStatus(found?.available ? "found" : "none");
         markChecked();
@@ -63,7 +67,7 @@ function useApkUpdate(auto: boolean) {
       }
       void manual;
     },
-    [],
+    [channel],
   );
 
   const install = useCallback(async (target: UpdateInfo | null, useSaved = false) => {
@@ -124,10 +128,36 @@ function useApkUpdate(auto: boolean) {
   }, []);
 
   useEffect(() => {
-    if (auto && native && shouldAutoCheck()) void check();
+    if (!native) return;
+    const run = () => {
+      if (shouldAutoCheck()) void check();
+    };
+    if (auto) run();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") run();
+    };
+    const onOnline = () => run();
+    window.addEventListener("focus", run);
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", run);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [auto, native, check]);
 
-  return { status, info, error, percent, native, check, install, grant, setStatus };
+  const setChannel = useCallback(
+    async (next: UpdateChannel) => {
+      await updateSettings({ updateChannel: next });
+      setStatus("idle");
+      setInfo(null);
+      setError("");
+    },
+    [updateSettings],
+  );
+
+  return { status, info, error, percent, native, check, install, grant, setStatus, channel, setChannel };
 }
 
 function ProgressBar({ percent }: { percent: number }) {
@@ -155,10 +185,10 @@ export function UpdateBanner() {
         <Download className="mt-0.5 size-4 shrink-0 text-brand" />
         <div className="min-w-0 flex-1">
           <p className="font-bold text-brand-700 dark:text-brand-300">
-            নতুন সংস্করণ পাওয়া গেছে — v{info.version} (build {info.code})
+            নতুন আপডেট — v{info.version} (build {info.code})
           </p>
           <p className="mt-0.5 text-[11px] text-muted">
-            বর্তমান {VERSION_LABEL} · {formatBytes(info.size)} · আনইনস্টল ছাড়াই আপডেট হবে
+            {info.channel === "green" ? "Green/Preview" : "Blue/Stable"} · বর্তমান {VERSION_LABEL} · {formatBytes(info.size)}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => void update.install(info)}>
@@ -241,19 +271,19 @@ export function UpdateBanner() {
   return null;
 }
 
-/** সেটিংস পেজে ম্যানুয়াল আপডেট কার্ড। */
+/** সেটিংস পেজে Blue/Green আপডেট কার্ড। */
 export function UpdateCard() {
   const update = useApkUpdate(false);
   if (!update.native) return null;
 
-  const { status, info, error, percent } = update;
+  const { status, info, error, percent, channel, setChannel } = update;
   const busy = status === "checking" || status === "downloading";
 
   return (
     <section className="mt-6" id="app-update">
       <SectionTitle
-        title="APK আপডেট"
-        subtitle="নতুন সংস্করণ সরাসরি অ্যাপের ভেতরেই ইনস্টল হয়"
+        title="APK আপডেট · Blue/Green"
+        subtitle="Blue = Stable, Green = Push-এর সাথে Preview build"
       />
       <Card className="p-4">
         <div className="flex items-start gap-3">
@@ -261,41 +291,59 @@ export function UpdateCard() {
             <Smartphone className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-bold text-ink">
-              বর্তমান সংস্করণ {VERSION_LABEL}
+            <p className="text-[13px] font-bold text-ink">বর্তমান সংস্করণ {VERSION_LABEL}</p>
+            <p className="mt-1 text-[11px] text-muted">
+              GitHub push/release চেক: অ্যাপ খোলা, অনলাইনে ফেরা, এবং প্রতি ১৫ মিনিটে।
             </p>
-            {status === "found" && info ? (
-              <p className="mt-1 text-[11.5px] font-semibold text-brand">
-                নতুন v{info.version} (build {info.code}) পাওয়া গেছে · {formatBytes(info.size)}
-              </p>
-            ) : null}
-            {status === "none" ? (
-              <p className="mt-1 flex items-center gap-1.5 text-[11.5px] font-medium text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="size-3.5" /> আপনি আপ-টু-ডেট
-              </p>
-            ) : null}
-            {status === "permission" ? (
-              <p className="mt-1 text-[11.5px] font-medium leading-relaxed text-amber-600 dark:text-amber-400">
-                “Install unknown apps” অনুমতি দিন, তারপর ইনস্টল আবার চালান। আনইনস্টলের
-                দরকার নেই।
-              </p>
-            ) : null}
-            {status === "started" ? (
-              <p className="mt-1 text-[11.5px] font-medium text-emerald-600 dark:text-emerald-400">
-                ইনস্টলার খোলা হয়েছে। সম্পন্ন হলে অ্যাপ নতুন সংস্করণে চলে যাবে।
-              </p>
-            ) : null}
-            {status === "error" ? (
-              <p className="mt-1 flex items-start gap-1.5 text-[11.5px] font-medium text-danger">
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {error}
-              </p>
-            ) : null}
-            {status === "idle" ? (
-              <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                GitHub-এ নতুন release এলে অ্যাপ নিজেই জানিয়ে দেবে। চাইলে এখনই চেক করুন।
-              </p>
-            ) : null}
           </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {([
+            ["stable", "Blue · Stable", "verified release"],
+            ["green", "Green · Preview", "push-এর পর দ্রুত"],
+          ] as const).map(([value, title, sub]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => void setChannel(value)}
+              className={cn(
+                "rounded-xl border px-3 py-2 text-left transition",
+                channel === value ? "border-brand bg-brand-soft" : "border-line bg-surface-2/40",
+              )}
+            >
+              <p className="text-[12px] font-bold text-ink">{title}</p>
+              <p className="text-[10px] text-muted">{sub}</p>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3 space-y-1 text-[11.5px]">
+          {status === "found" && info ? (
+            <p className="font-semibold text-brand">
+              নতুন v{info.version} (build {info.code}) · {formatBytes(info.size)} · {info.channel}
+            </p>
+          ) : null}
+          {status === "none" ? (
+            <p className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="size-3.5" /> এই চ্যানেলে আপ-টু-ডেট
+            </p>
+          ) : null}
+          {status === "permission" ? (
+            <p className="font-medium text-amber-600 dark:text-amber-400">
+              “Install unknown apps” অনুমতি দিন, তারপর ইনস্টল আবার চালান।
+            </p>
+          ) : null}
+          {status === "started" ? (
+            <p className="font-medium text-emerald-600 dark:text-emerald-400">
+              ইনস্টলার খোলা হয়েছে। ইনস্টল শেষে অ্যাপ নতুন ভার্সনে রিস্টার্ট হবে।
+            </p>
+          ) : null}
+          {status === "error" ? (
+            <p className="flex items-start gap-1.5 font-medium text-danger">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {error}
+            </p>
+          ) : null}
         </div>
 
         {status === "downloading" ? <ProgressBar percent={percent} /> : null}
@@ -311,18 +359,12 @@ export function UpdateCard() {
           ) : null}
           {status === "permission" ? (
             <>
-              <Button size="sm" onClick={() => void update.grant()}>
-                অনুমতি দিন
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => void update.install(info, true)}>
-                ইনস্টল আবার চালান
-              </Button>
+              <Button size="sm" onClick={() => void update.grant()}>অনুমতি দিন</Button>
+              <Button size="sm" variant="outline" onClick={() => void update.install(info, true)}>ইনস্টল আবার চালান</Button>
             </>
           ) : null}
           {status === "started" ? (
-            <Button size="sm" variant="outline" onClick={() => void update.install(info, true)}>
-              আবার চালান
-            </Button>
+            <Button size="sm" variant="outline" onClick={() => void update.install(info, true)}>আবার চালান</Button>
           ) : null}
           {info ? (
             <a
@@ -331,12 +373,12 @@ export function UpdateCard() {
               rel="noreferrer"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-muted hover:bg-surface-2"
             >
-              <ExternalLink className="size-3.5" /> Release নোট
+              <ExternalLink className="size-3.5" /> Release
             </a>
           ) : null}
         </div>
         <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
-          v{APP_VERSION} · build {BUILD_NUMBER} · আপডেটে আপনার লেনদেন, ব্যাকআপ ও সেটিংস অটল থাকে।
+          v{APP_VERSION} · build {BUILD_NUMBER} · আপডেটে ডেটা অটল থাকে। Green থেকে Stable-এ ফিরতে চ্যানেল বদলে চেক করুন।
         </p>
       </Card>
     </section>

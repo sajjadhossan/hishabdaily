@@ -119,6 +119,8 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   autoBackup: boolean;
   lastBackupAt?: number;
+  /** APK আপডেট চ্যানেল: stable=Blue, green=Preview */
+  updateChannel?: "stable" | "green";
   version: number;
 }
 

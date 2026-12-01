@@ -1,14 +1,17 @@
 /**
- * APK self-updater.
- * GitHub Releases-এর latest release দেখে বর্তমান APK-র সাথে তুলনা করে এবং
- * Capacitor native plugin দিয়ে নতুন APK ডাউনলোড + ইনস্টল করে।
+ * APK self-updater — Blue/Green channel aware.
+ * Blue/stable  = latest non-prerelease GitHub Release
+ * Green/preview = rolling `green` prerelease updated on every push
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { APP_VERSION, BUILD_NUMBER } from "./version";
 
+export type UpdateChannel = "stable" | "green";
+
 const REPO = "sajjadhossan/hishabdaily";
-const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
+const STABLE_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+const GREEN_URL = `https://api.github.com/repos/${REPO}/releases/tags/green`;
+const RELEASES_URL = `https://github.com/${REPO}/releases`;
 const LAST_CHECK_KEY = "hishab.lastUpdateCheck";
 
 export interface InstallPermission {
@@ -39,6 +42,7 @@ export interface UpdateInfo {
   publishedAt: string;
   releaseUrl: string;
   available: boolean;
+  channel: UpdateChannel;
 }
 
 interface ApkUpdaterPluginType {
@@ -121,7 +125,7 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function shouldAutoCheck(now = Date.now(), intervalMs = 6 * 60 * 60 * 1000): boolean {
+export function shouldAutoCheck(now = Date.now(), intervalMs = 15 * 60 * 1000): boolean {
   try {
     const last = Number(localStorage.getItem(LAST_CHECK_KEY) || 0);
     return !last || now - last >= intervalMs;
@@ -138,7 +142,7 @@ export function markChecked(now = Date.now()): void {
   }
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
+async function fetchJson<T>(url: string): Promise<T | null> {
   const res = await fetch(url, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -146,6 +150,7 @@ async function fetchJson<T>(url: string): Promise<T> {
     },
     cache: "no-store",
   });
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(`GitHub API (${res.status})`);
   return (await res.json()) as T;
 }
@@ -157,7 +162,7 @@ async function releaseCode(release: GitHubRelease, version: string): Promise<num
   if (metadata) {
     try {
       const data = await fetchJson<{ code?: number }>(metadata.browser_download_url);
-      if (Number.isInteger(data.code) && (data.code as number) > 0) return data.code as number;
+      if (data && Number.isInteger(data.code) && (data.code as number) > 0) return data.code as number;
     } catch {
       /* fallback to release notes */
     }
@@ -173,22 +178,37 @@ async function releaseCode(release: GitHubRelease, version: string): Promise<num
   return BUILD_NUMBER;
 }
 
-export async function checkForApkUpdate(): Promise<UpdateInfo | null> {
+function pickApk(assets: ReleaseAsset[], version: string): ReleaseAsset | undefined {
+  const expected = `hishabdaily-v${version}.apk`;
+  return (
+    assets.find((a) => a.name === expected) ||
+    assets.find((a) => a.name.toLowerCase().endsWith(".apk"))
+  );
+}
+
+function normalizeVersion(release: GitHubRelease): string | null {
+  const tag = release.tag_name || "";
+  const fromTag = tag.match(/v?(\d+\.\d+\.\d+)/i)?.[1];
+  if (fromTag) return fromTag;
+  const fromNotes = release.body?.match(/v(\d+\.\d+\.\d+)/i)?.[1];
+  return fromNotes || null;
+}
+
+export async function checkForApkUpdate(channel: UpdateChannel = "stable"): Promise<UpdateInfo | null> {
   if (!isNativeApk()) return null;
 
-  const release = await fetchJson<GitHubRelease>(LATEST_URL);
-  const version = release.tag_name.replace(/^v/i, "").split("+")[0];
-  if (!/^\d+\.\d+\.\d+/.test(version)) return null;
+  const url = channel === "green" ? GREEN_URL : STABLE_URL;
+  const release = await fetchJson<GitHubRelease>(url);
+  if (!release) return null;
+  const version = normalizeVersion(release);
+  if (!version) return null;
 
-  const assets = release.assets || [];
-  const expected = `hishabdaily-v${version}.apk`;
-  const apk =
-    assets.find((a) => a.name === expected) ||
-    assets.find((a) => a.name.toLowerCase().endsWith(".apk"));
+  const apk = pickApk(release.assets || [], version);
   if (!apk) return null;
 
   const code = await releaseCode(release, version);
-  const newer = compareVersions(version, APP_VERSION) > 0 ||
+  const newer =
+    compareVersions(version, APP_VERSION) > 0 ||
     (compareVersions(version, APP_VERSION) === 0 && code > BUILD_NUMBER);
 
   return {
@@ -199,8 +219,9 @@ export async function checkForApkUpdate(): Promise<UpdateInfo | null> {
     assetUrl: apk.browser_download_url,
     size: apk.size || 0,
     publishedAt: release.published_at || "",
-    releaseUrl: release.html_url || RELEASES_URL,
+    releaseUrl: release.html_url || (channel === "green" ? `${RELEASES_URL}/tag/green` : `${RELEASES_URL}/latest`),
     available: newer,
+    channel,
   };
 }
 
