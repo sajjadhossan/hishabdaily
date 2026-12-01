@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   familyMembers: [],
   bengaliNumerals: false,
   theme: "system",
-  autoBackup: false,
+  autoBackup: true,
   version: 2,
 };
 
