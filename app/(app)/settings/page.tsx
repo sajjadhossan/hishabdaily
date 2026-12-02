@@ -930,7 +930,9 @@ export default function SettingsPage() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-ink">সব লেনদেন CSV-তে রপ্তানি</p>
-              <p className="text-[10.5px] text-muted">Excel বা Google Sheets-এ খুলতে পারবেন</p>
+              <p className="text-[10.5px] text-muted">
+                ID, সিরিয়াল, তারিখ, খাত, টাকা, নোটসহ পূর্ণ CSV — আবার ইম্পোর্ট করলে একই থাকবে
+              </p>
             </div>
             <ChevronRight className="size-4 text-muted" />
           </button>

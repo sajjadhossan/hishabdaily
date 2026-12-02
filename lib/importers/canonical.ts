@@ -134,6 +134,13 @@ interface Candidate {
   ordinal: number;
 }
 
+/** ক্লাস্টারে একত্র করার সময় যে কলামগুলো উৎস থেকে নেওয়া হয় */
+const MERGED_FIELDS = [
+  "description", "date", "amount", "category", "account", "person", "quantity", "unit",
+  "folder", "subFolder", "event", "note", "title", "serial", "templateId",
+  "originalId", "originalCreatedAt", "originalUpdatedAt", "recordType",
+];
+
 function sourceKind(row: ParsedRow, batch: ParsedBatch): SourceKind {
   if (row.sourceType) return row.sourceType;
   const parser = batch.meta.parser;
@@ -195,7 +202,7 @@ export function mergeBatches(batches: ParsedBatch[], existingCategories: string[
     const out: ParsedRow = { ...base.row, sourceType: base.kind, sourceId: base.row.sourceId || String(base.ordinal + 1) };
 
     // প্রতিটি কলাম — সবচেয়ে বিশ্বস্ত ফাইলের অ-খালি মান নিই
-    for (const field of ["description", "date", "amount", "category", "person", "quantity", "unit", "folder", "subFolder", "event", "note", "recordType"]) {
+    for (const field of MERGED_FIELDS) {
       for (const candidate of list) {
         if (!has(candidate.row, field)) continue;
         const value = (candidate.row as unknown as Record<string, unknown>)[field];
@@ -208,6 +215,20 @@ export function mergeBatches(batches: ParsedBatch[], existingCategories: string[
         }
         break;
       }
+    }
+
+    // Hishab canonical CSV রাউন্ড-ট্রিপ: মূল CSV-র মান হুবহু রাখি।
+    // canonicalCategory/Person ম্যাপিং যেন কাস্টম খাত/নাম বদলে না দেয়।
+    const exact = list.find((c) => c.row.originalId)?.row;
+    if (exact) {
+      if (exact.category) out.category = exact.category;
+      if (exact.person) out.person = exact.person;
+      if (exact.account) out.account = exact.account;
+      if (exact.title) out.title = exact.title;
+      if (exact.serial !== undefined) out.serial = exact.serial;
+      if (exact.templateId) out.templateId = exact.templateId;
+      if (exact.originalCreatedAt !== undefined) out.originalCreatedAt = exact.originalCreatedAt;
+      if (exact.originalUpdatedAt !== undefined) out.originalUpdatedAt = exact.originalUpdatedAt;
     }
 
     // দ্বন্দ্ব — একই লেনদেনে আলাদা টাকা/আইটেম হলে রিভিউতে দেখাব

@@ -145,10 +145,47 @@ function ReconcileTreeView({
 
 function batchToCsv(rows: ParsedRow[]): string {
   const quote = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-  const lines = [["তারিখ", "ধরন", "খাত", "বিবরণ", "টাকা", "অ্যাকাউন্ট"].map(quote).join(",")];
-  for (const r of rows) {
-    lines.push([r.date, kindLabel(r.kind), r.category, r.description, r.amount, r.account || ""].map(quote).join(","));
-  }
+  const header = [
+    "serial",
+    "id",
+    "date",
+    "type",
+    "category",
+    "amount",
+    "account",
+    "title",
+    "note",
+    "quantity",
+    "unit",
+    "familyMember",
+    "templateId",
+    "createdAt",
+    "updatedAt",
+  ];
+  const lines = [header.map(quote).join(",")];
+  rows.forEach((r, i) => {
+    lines.push(
+      [
+        r.serial ?? i + 1,
+        r.originalId || "",
+        r.date,
+        r.kind === "income" ? "income" : r.kind === "debt" ? "debt" : "expense",
+        r.category,
+        r.amount,
+        r.account || "",
+        r.title || "",
+        r.note || r.description,
+        r.quantity ?? "",
+        r.unit || "",
+        r.person || "",
+        r.templateId || "",
+        r.originalCreatedAt ?? "",
+        r.originalUpdatedAt ?? "",
+      ]
+        .map(quote)
+        .join(","),
+    );
+  });
   return `\uFEFF${lines.join("\n")}`;
 }
 
@@ -190,6 +227,8 @@ export default function ImportPage() {
     ceremonies: true,
   });
   const [includeAllKinds, setIncludeAllKinds] = useState(false);
+  /** Hishab canonical CSV হলে মূল ID/সিরিয়াল রাখি — রিস্টোরের পরেও একই ট্রানজেকশন নম্বর থাকে */
+  const [preserveIds, setPreserveIds] = useState(true);
 
   const categoryNames = useMemo(() => {
     const base = settings.categories.map((c) => c.name);
@@ -272,8 +311,17 @@ export default function ImportPage() {
 
   /** ফোল্ডার → খাত → পার্সন তৈরি করে রো-ভিত্তিক পার্সন ম্যাপ ফেরত দেয় */
   const applySetup = useCallback(
-    async (plan: AutoSetupPlan | null): Promise<Record<string, string>> => {
-      if (!plan) return {};
+    async (plan: AutoSetupPlan | null, importedAccounts: string[] = []): Promise<Record<string, string>> => {
+      const addAccounts = async () => {
+        if (!importedAccounts.length) return;
+        const known = new Set(settings.accounts);
+        const fresh = importedAccounts.filter((a) => !known.has(a));
+        if (fresh.length) await updateSettings({ accounts: [...settings.accounts, ...fresh] });
+      };
+      if (!plan) {
+        await addAccounts();
+        return {};
+      }
       const byName = new Map(folders.map((f) => [f.name.trim().toLowerCase(), f]));
       const ids = new Map<string, string>();
       const enabled = (f: (typeof plan.folders)[number]) =>
@@ -325,10 +373,20 @@ export default function ImportPage() {
         const fresh = plan.persons.filter((p) => !knownPeople.has(p.trim().toLowerCase()));
         if (fresh.length) settingsPatch.familyMembers = [...settings.familyMembers, ...fresh];
       }
+      await addAccounts();
       if (Object.keys(settingsPatch).length) await updateSettings(settingsPatch);
       return setupOn.persons ? plan.personByRowId : {};
     },
-    [setupOn, addFolder, updateFolder, updateSettings, folders, settings.categories, settings.familyMembers],
+    [
+      setupOn,
+      addFolder,
+      updateFolder,
+      updateSettings,
+      folders,
+      settings.categories,
+      settings.familyMembers,
+      settings.accounts,
+    ],
   );
 
   const saveRows = useCallback(
@@ -356,17 +414,36 @@ export default function ImportPage() {
         // পার্সন ম্যাপ আগে নিই, কিন্তু ফোল্ডার/খাত তৈরি করি লেনদেন সেভ হওয়ার পরে —
         // সেভ ব্যর্থ হলে আধ-গোছা ফোল্ডার থেকে যাবে না।
         const personById = setupOn.persons ? activePlan?.personByRowId || {} : {};
+        const existingIds = new Set(transactions.map((t) => t.id));
+        const seenImportIds = new Set<string>();
         const txInputs = valid
           .filter((r) => r.kind !== "debt")
           .map((r) => {
             const person = personById[r.id] || (setupOn.persons && r.person ? canonicalPerson(r.person) : "");
+            const safeId =
+              r.originalId && !r.originalId.includes("/") && r.originalId !== "." && r.originalId !== ".."
+                ? r.originalId
+                : undefined;
+            const originalId =
+              preserveIds && safeId && !existingIds.has(safeId) && !seenImportIds.has(safeId)
+                ? safeId
+                : undefined;
+            if (originalId) seenImportIds.add(originalId);
             return {
+              ...(originalId ? { id: originalId } : {}),
               type: (r.kind === "income" ? "income" : "expense") as "income" | "expense",
               amount: r.amount,
               category: r.category || "অন্যান্য",
               account: r.account || account,
-              note: r.description,
+              note: r.note || r.description,
               date: r.date,
+              ...(r.title ? { title: r.title } : {}),
+              ...(r.serial !== undefined ? { serial: r.serial } : {}),
+              ...(r.quantity ? { quantity: r.quantity } : {}),
+              ...(r.unit ? { unit: r.unit } : {}),
+              ...(r.templateId ? { templateId: r.templateId } : {}),
+              ...(r.originalCreatedAt ? { createdAt: r.originalCreatedAt } : {}),
+              ...(r.originalUpdatedAt ? { updatedAt: r.originalUpdatedAt } : {}),
               ...(person ? { familyMember: person } : {}),
             };
           });
@@ -393,7 +470,16 @@ export default function ImportPage() {
 
         let setupNote = "";
         try {
-          await applySetup(activePlan);
+          // CSV-তে থাকা অ্যাকাউন্টও একই settings patch-এ যোগ করি — দুইবার লেখায় রেস এড়াতে
+          const usedAccounts = [
+            ...new Set(
+              valid
+                .filter((r) => r.kind !== "debt")
+                .map((r) => r.account || account)
+                .filter(Boolean),
+            ),
+          ];
+          await applySetup(activePlan, usedAccounts);
         } catch {
           setupNote = " তবে ফোল্ডার/খাত তৈরি করা যায়নি — সেটিংস থেকে বানিয়ে নিন।";
         }
@@ -424,7 +510,21 @@ export default function ImportPage() {
         setPercent(0);
       }
     },
-    [account, addContact, addDebt, addTransactionsBulk, applySetup, contacts, matchCheck, setupOn, setupPlan, sources, toast],
+    [
+      account,
+      addContact,
+      addDebt,
+      addTransactionsBulk,
+      applySetup,
+      contacts,
+      matchCheck,
+      preserveIds,
+      setupOn,
+      setupPlan,
+      sources,
+      toast,
+      transactions,
+    ],
   );
 
   const handleFiles = useCallback(
@@ -480,10 +580,11 @@ export default function ImportPage() {
 
         // আগের ইম্পোর্ট + বর্তমান লেনদেন — দুই জায়গা থেকে ডুপ্লিকেট চেক
         const known = knownFingerprints();
+        const knownIds = new Set(transactions.map((tx) => tx.id));
         for (const tx of transactions) {
           known.add(rowFingerprint(tx.date, tx.amount, tx.note || tx.category));
         }
-        const { fresh, duplicates } = filterDuplicates(merged.rows, known);
+        const { fresh, duplicates } = filterDuplicates(merged.rows, known, knownIds);
         setSkipped(duplicates);
         setSources(parsed);
         setMergeReport(merged.report);
@@ -926,6 +1027,15 @@ export default function ImportPage() {
             {summary.lowConfidence ? (
               <Badge tone="warn"><AlertCircle className="size-3" /> {summary.lowConfidence} টি যাচাই করুন</Badge>
             ) : null}
+            <label className="flex items-center gap-1.5 rounded-lg bg-surface-2/60 px-2 py-1 text-[10.5px] font-semibold text-muted">
+              <input
+                type="checkbox"
+                checked={preserveIds}
+                onChange={(e) => setPreserveIds(e.target.checked)}
+                className="size-3.5 accent-[rgb(var(--brand))]"
+              />
+              লেনদেন নম্বর/ID রাখো
+            </label>
             <div className="ml-auto flex gap-1.5">
               <Button variant="ghost" size="sm" onClick={() => setDraft((prev) => prev.map((r) => ({ ...r, selected: true })))}>
                 সব বেছে নিন
@@ -1100,6 +1210,7 @@ export default function ImportPage() {
           <div className="space-y-1 text-[11.5px] leading-relaxed text-muted">
             <p><b className="text-ink">কীভাবে কাজ করে:</b> একাধিক ফাইল দিলে প্রথমে JSON, তারপর Excel/CSV, শেষে PDF-এর তথ্য নেওয়া হয়। একই লেনদেনের নতুন কলাম (যেমন JSON-এর ফোল্ডার বা পার্সন) পুরোনো রোতে যোগ হয় — টাকা বা সংখ্যা বাড়ে না।</p>
             <p>ফাইলে লেখা মোট আর শনাক্ত করা মোট না মিললে সেভ আটকে যায়। ডুপ্লিকেট আগে থেকে থাকলে বাদ দেওয়া হয়, কিন্তু একই দিনের আসল দুটি লেনদেন থাকে। সব কাজ ব্রাউজারেই হয় — আপনার ফাইল কোথাও আপলোড হয় না।</p>
+            <p><b className="text-ink">Hishab CSV রাউন্ড-ট্রিপ:</b> সেটিংস/রিপোর্ট থেকে নামানো CSV-তে সিরিয়াল, লেনদেন ID, তারিখ, খাত, টাকা, নোট, অ্যাকাউন্ট ও সময় থাকে। সেই ফাইল আবার এখানে দিলে “লেনদেন নম্বর/ID রাখো” চালু থাকলে হুবহু একই লেনদেন ফিরে আসে — মোটও অপরিবর্তিত থাকে।</p>
           </div>
         </div>
       </Card>

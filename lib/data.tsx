@@ -64,10 +64,17 @@ export type TxInput = Pick<
   | "note"
   | "date"
   | "title"
+  | "serial"
   | "quantity"
   | "unit"
   | "familyMember"
-> & { templateId?: string };
+> & {
+  templateId?: string;
+  /** canonical CSV/backup import: preserve original identity */
+  id?: string;
+  createdAt?: number;
+  updatedAt?: number;
+};
 
 export type TemplateInput = Omit<Template, "id" | "createdAt" | "uses" | "lastUsed">;
 export type ContactInput = Omit<Contact, "id" | "createdAt">;
@@ -739,11 +746,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     async (inputs: TxInput[]): Promise<Transaction[]> => {
       const now = Date.now();
       const txs: Transaction[] = inputs.map((input, i) => ({
-        id: uid(),
         ...input,
+        id: input.id || uid(),
         amount: Number(input.amount) || 0,
-        createdAt: now + i,
-        updatedAt: now + i,
+        createdAt: input.createdAt ?? now + i,
+        updatedAt: input.updatedAt ?? input.createdAt ?? now + i,
         updatedBy: user?.uid,
       }));
       if (!txs.length) return [];

@@ -32,6 +32,8 @@ export interface ParsedRow {
   sourceType?: SourceKind;
   /** ফাইলের নিজস্ব আইডি/সিরিয়াল (JSON id বা Excel SL) */
   sourceId?: string;
+  /** CSV/Excel-এর সিরিয়াল নম্বর (সংখ্যা) — রাউন্ড-ট্রিপে একই রাখতে */
+  serial?: number;
   /** ফাইলের ভেতরের ক্রম — একই তারিখ/টাকার ডুপ্লিকেট আলাদা রাখতে */
   sourceOrdinal?: number;
   /** familyMember / Person / member কলাম */
@@ -42,6 +44,14 @@ export interface ParsedRow {
   subFolder?: string;
   event?: string;
   note?: string;
+  /** ব্যবহারকারীর দেওয়া শিরোনাম (canonical CSV-তে থাকে) */
+  title?: string;
+  /** Hishab canonical CSV: মূল লেনদেনের আইডি */
+  originalId?: string;
+  /** Hishab canonical CSV: createdAt/updatedAt (epoch ms) */
+  originalCreatedAt?: number;
+  originalUpdatedAt?: number;
+  templateId?: string;
   /** JSON backup-এর type — daily / family / business */
   recordType?: string;
 }

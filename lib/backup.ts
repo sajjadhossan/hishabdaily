@@ -70,19 +70,52 @@ export function parseBackup(text: string): Partial<AppData> {
   };
 }
 
-export function transactionsToCsv(transactions: Transaction[], settings: Settings): string {
-  const header = ["তারিখ", "ধরন", "খাত", "অ্যাকাউন্ট", "টাকা", "নোট"];
-  const rows = [...transactions]
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt))
-    .map((t) => [
-      t.date,
-      t.type === "income" ? "আয়" : "খরচ",
-      t.category,
-      t.account,
-      t.amount,
-      t.note || "",
-    ]);
-  const csv = [header, ...rows].map((r) => r.map(csvEscape).join(",")).join("\n");
+/** Canonical CSV — round-trip safe. Includes IDs/serial/order so re-import preserves totals and identity. */
+export const TRANSACTION_CSV_COLUMNS = [
+  "serial",
+  "id",
+  "date",
+  "type",
+  "category",
+  "amount",
+  "account",
+  "title",
+  "note",
+  "quantity",
+  "unit",
+  "familyMember",
+  "templateId",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+export type TransactionCsvColumn = (typeof TRANSACTION_CSV_COLUMNS)[number];
+
+export function transactionsToCsv(transactions: Transaction[], _settings?: Settings): string {
+  const rows = [...transactions].sort((a, b) => {
+    const d = a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    if (d) return d;
+    return (a.createdAt || 0) - (b.createdAt || 0);
+  });
+  const header = [...TRANSACTION_CSV_COLUMNS];
+  const body = rows.map((t, i) => [
+    t.serial ?? i + 1,
+    t.id || "",
+    t.date || "",
+    t.type === "income" ? "income" : "expense",
+    t.category || "",
+    Number(t.amount || 0),
+    t.account || "",
+    t.title || "",
+    t.note || "",
+    t.quantity ?? "",
+    t.unit || "",
+    t.familyMember || "",
+    t.templateId || "",
+    t.createdAt ?? "",
+    t.updatedAt ?? "",
+  ]);
+  const csv = [header, ...body].map((r) => r.map(csvEscape).join(",")).join("\n");
   return "\uFEFF" + csv;
 }
 
