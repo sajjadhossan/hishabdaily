@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  CalendarClock,
   ChevronRight,
   HandCoins,
   Plus,
   ReceiptText,
   Repeat,
+  Sparkles,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -23,11 +25,19 @@ import {
   BN_MONTHS_SHORT,
   addMonths,
   currentMonth,
+  digits,
   formatMoney,
   monthLabel,
   percent,
+  todayISO,
 } from "@/lib/utils";
 import { categoryStats, debtSummary, inMonth, totals } from "@/lib/stats";
+import {
+  categoryDeltas,
+  dailyAverage,
+  monthComparison,
+  monthEndProjection,
+} from "@/lib/insights";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -98,6 +108,16 @@ export default function DashboardPage() {
   );
 
   const debt = useMemo(() => debtSummary(debts), [debts]);
+
+  const today = todayISO();
+  const insights = useMemo(() => {
+    return {
+      comparison: monthComparison(transactions, month),
+      daily: dailyAverage(transactions, month, today),
+      projection: monthEndProjection(transactions, month, today),
+      deltas: categoryDeltas(transactions, month, "expense", 2),
+    };
+  }, [transactions, month, today]);
 
   const budget = settings.monthlyBudget;
   const budgetPct = percent(expense, budget);
@@ -247,6 +267,123 @@ export default function DashboardPage() {
           </p>
         </Link>
       </div>
+
+      {/* ইনসাইট */}
+      <section className="mt-6">
+        <SectionTitle
+          title="এই মাসের ইনসাইট"
+          subtitle="সংখ্যা দেখে দ্রুত সিদ্ধান্ত নিন"
+          action={<Sparkles className="size-4 text-brand" />}
+        />
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+            <p className="flex items-center gap-1 text-[10px] font-semibold text-muted">
+              <TrendingDown className="size-3" /> গত মাসের চেয়ে ব্যয়
+            </p>
+            <p
+              className={
+                "tabular mt-1.5 text-[14px] font-extrabold leading-tight sm:text-[15px] " +
+                (insights.comparison.expenseDelta > 0
+                  ? "text-danger"
+                  : insights.comparison.expenseDelta < 0
+                    ? "text-brand"
+                    : "text-ink")
+              }
+            >
+              {insights.comparison.previous.expense > 0
+                ? formatMoney(Math.abs(insights.comparison.expenseDelta), { currency, bengali })
+                : insights.comparison.current.expense > 0
+                  ? "নতুন"
+                  : "—"}
+            </p>
+            <p className="mt-0.5 text-[9.5px] leading-tight text-muted">
+              {insights.comparison.previous.expense > 0
+                ? insights.comparison.expenseChangePct === null
+                  ? "তুলনা নেই"
+                  : `${insights.comparison.expenseDelta > 0 ? "বেশি" : insights.comparison.expenseDelta < 0 ? "কম" : "অপরিবর্তিত"} · ${insights.comparison.expenseChangePct > 0 ? "+" : insights.comparison.expenseChangePct < 0 ? "−" : ""}${digits(Math.round(Math.abs(insights.comparison.expenseChangePct)), bengali)}%`
+                : "গত মাসে খরচ ছিল না"}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+            <p className="flex items-center gap-1 text-[10px] font-semibold text-muted">
+              <Wallet className="size-3" /> দৈনিক গড়
+            </p>
+            <p className="tabular mt-1.5 text-[14px] font-extrabold leading-tight text-ink sm:text-[15px]">
+              {insights.daily.days > 0
+                ? formatMoney(insights.daily.average, { currency, bengali })
+                : "—"}
+            </p>
+            <p className="mt-0.5 text-[9.5px] leading-tight text-muted">
+              {insights.daily.days > 0
+                ? `${digits(insights.daily.days, bengali)} দিনের হিসাব`
+                : "এখনো শুরু হয়নি"}
+            </p>
+          </div>
+
+          <div className="col-span-2 rounded-2xl border border-line bg-surface p-3 shadow-card sm:col-span-1">
+            <p className="flex items-center gap-1 text-[10px] font-semibold text-muted">
+              <CalendarClock className="size-3" />{" "}
+              {month === currentMonth() ? "মাস শেষে" : "মাসের মোট"}
+            </p>
+            <p className="tabular mt-1.5 text-[14px] font-extrabold leading-tight text-ink sm:text-[15px]">
+              {insights.projection.daysElapsed > 0
+                ? formatMoney(
+                    month === currentMonth()
+                      ? insights.projection.projectedExpense
+                      : insights.projection.expense,
+                    { currency, bengali },
+                  )
+                : "—"}
+            </p>
+            <p className="mt-0.5 text-[9.5px] leading-tight text-muted">
+              {month === currentMonth() ? "এ পর্যন্ত গড়ে চললে" : "পুরো মাসের ব্যয়"}
+            </p>
+          </div>
+        </div>
+
+        <Card className="mt-2.5 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11.5px] font-bold text-ink">কোথায় বাড়ল, কোথায় কমল</p>
+            <Link
+              href="/reports"
+              className="flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-brand hover:underline"
+            >
+              বিস্তারিত <ArrowRight className="size-3" />
+            </Link>
+          </div>
+          {insights.deltas.increased.length || insights.deltas.decreased.length ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {insights.deltas.increased.map((row) => (
+                <span
+                  key={`up-${row.name}`}
+                  className="flex max-w-full items-center gap-1 rounded-full bg-danger/10 px-2 py-1 text-[10.5px] font-semibold text-danger"
+                >
+                  <span className="max-w-[100px] truncate">{row.name}</span>
+                  <span className="tabular">
+                    +{formatMoney(row.delta, { currency, bengali, compact: true })}
+                  </span>
+                </span>
+              ))}
+              {insights.deltas.decreased.map((row) => (
+                <span
+                  key={`down-${row.name}`}
+                  className="flex max-w-full items-center gap-1 rounded-full bg-brand-soft px-2 py-1 text-[10.5px] font-semibold text-brand"
+                >
+                  <span className="max-w-[100px] truncate">{row.name}</span>
+                  <span className="tabular">
+                    −{formatMoney(Math.abs(row.delta), { currency, bengali, compact: true })}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1.5 text-[10.5px] text-muted">
+              গত মাসের তুলনায় উল্লেখযোগ্য পরিবর্তন নেই।
+            </p>
+          )}
+        </Card>
+      </section>
 
       {/* নিয়মিত কেনাকাটা */}
       <section className="mt-6">
