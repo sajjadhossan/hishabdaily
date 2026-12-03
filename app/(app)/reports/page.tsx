@@ -8,11 +8,12 @@ import {
   FileBarChart2,
   LayoutDashboard,
   PiggyBank,
+  Plus,
   ReceiptText,
   TrendingUp,
 } from "lucide-react";
 import { ReportBuilder } from "@/components/report-builder";
-import { MonthSwitcher, PageHeader } from "@/components/app-shell";
+import { MonthSwitcher, PageHeader, useQuickAdd } from "@/components/app-shell";
 import { MonthlyBars } from "@/components/charts";
 import { Button, Card, Progress, SectionTitle, Segmented } from "@/components/ui";
 import { useData } from "@/lib/data";
@@ -37,6 +38,7 @@ type View = "overview" | "builder";
 
 export default function ReportsPage() {
   const { transactions, settings } = useData();
+  const openForm = useQuickAdd();
   const toast = useToast();
   const [view, setView] = useState<View>("overview");
   const [mode, setMode] = useState<Mode>("month");
@@ -182,6 +184,16 @@ export default function ReportsPage() {
       </div>
 
       {/* মূল সংখ্যা */}
+      {!periodTx.length ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface-2/60 px-3.5 py-2.5">
+          <p className="min-w-0 flex-1 text-[11.5px] font-medium text-muted">
+            এই সময়ের কোনো লেনদেন নেই — অন্য মাস বেছে নিন, অথবা নতুন একটি যোগ করুন।
+          </p>
+          <Button size="sm" onClick={() => openForm()}>
+            <Plus className="size-3.5" /> লেনদেন যোগ
+          </Button>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Card className="p-3.5">
           <p className="flex items-center gap-1 text-[10.5px] font-semibold text-muted">

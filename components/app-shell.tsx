@@ -30,6 +30,7 @@ import type { Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Avatar, Button, Logo, Modal, Spinner } from "./ui";
 import { TransactionForm } from "./transaction-form";
+import { WhatsNew } from "./whats-new";
 import { AutoBackup } from "./auto-backup";
 import { UpdateBanner } from "./update-ui";
 
@@ -323,6 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
 
         <AutoBackup />
+        <WhatsNew />
       </div>
     </QuickAddContext.Provider>
   );

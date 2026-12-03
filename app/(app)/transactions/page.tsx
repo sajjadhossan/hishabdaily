@@ -20,6 +20,9 @@ import { totals } from "@/lib/stats";
 
 type TypeFilter = "all" | TxType;
 
+/** একবারে কতটি লেনদেন DOM-এ রাখব — ৫,০০০+ ডেটাতেও স্ক্রল মসৃণ থাকে */
+const PAGE_SIZE = 200;
+
 export default function TransactionsPage() {
   const { transactions, settings } = useData();
   const openForm = useQuickAdd();
@@ -35,6 +38,11 @@ export default function TransactionsPage() {
   const [q, setQ] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [detail, setDetail] = useState<Transaction | null>(null);
+  const [visible, setVisible] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [month, type, q]);
 
   const bengali = settings.bengaliNumerals;
   const currency = settings.currency;
@@ -59,15 +67,21 @@ export default function TransactionsPage() {
 
   const grouped = useMemo(() => {
     const map = new Map<string, Transaction[]>();
-    for (const t of filtered) {
+    for (const t of filtered.slice(0, visible)) {
       const arr = map.get(t.date) || [];
       arr.push(t);
       map.set(t.date, arr);
     }
     return [...map.entries()];
-  }, [filtered]);
+  }, [filtered, visible]);
 
   const sums = useMemo(() => totals(filtered), [filtered]);
+
+  const categoryByName = useMemo(() => {
+    const map = new Map<string, (typeof settings.categories)[number]>();
+    for (const c of settings.categories) map.set(c.name, c);
+    return map;
+  }, [settings.categories]);
 
   return (
     <div>
@@ -197,7 +211,7 @@ export default function TransactionsPage() {
                       <TransactionRow
                         key={t.id}
                         tx={t}
-                        category={settings.categories.find((c) => c.name === t.category)}
+                        category={categoryByName.get(t.category)}
                         currency={currency}
                         bengali={bengali}
                         onClick={() => setDetail(t)}
@@ -208,6 +222,20 @@ export default function TransactionsPage() {
               </div>
             );
           })}
+          {filtered.length > visible ? (
+            <div className="flex flex-col items-center gap-1.5 pt-1">
+              <Button
+                variant="outline"
+                onClick={() => setVisible((v) => v + PAGE_SIZE)}
+              >
+                আরও দেখুন
+              </Button>
+              <p className="text-[10.5px] text-muted">
+                {digits(Math.min(visible, filtered.length), bengali)} /{" "}
+                {digits(filtered.length, bengali)}টি দেখানো হচ্ছে
+              </p>
+            </div>
+          ) : null}
         </div>
       ) : (
         <Card>
