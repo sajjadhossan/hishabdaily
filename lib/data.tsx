@@ -28,6 +28,7 @@ import {
 import { useAuth } from "./auth";
 import { firebaseReady } from "./firebase";
 import { DEFAULT_SETTINGS, formatMoney, isoDate, uid } from "./utils";
+import { rollForward } from "./recurrence";
 import {
   DATA_VERSION,
   DEBT_LABEL,
@@ -891,37 +892,51 @@ export function DataProvider({ children }: { children: ReactNode }) {
     async (id: string): Promise<Transaction | null> => {
       const tpl = data.templates.find((t) => t.id === id);
       if (!tpl) return null;
+
+      const today = isoDate(new Date());
+      // একই দিনে একই টেমপ্লেট দুইবার যোগ হলে দ্বিতীয়টি বাদ
+      if (data.transactions.some((t) => t.templateId === id && t.date === today)) {
+        return null;
+      }
+
       const tx = await addTransaction({
         type: tpl.type,
         amount: tpl.amount,
         category: tpl.category,
         account: tpl.account,
         note: tpl.note,
-        date: isoDate(new Date()),
+        date: today,
         templateId: tpl.id,
         quantity: tpl.quantity,
         unit: tpl.unit,
         familyMember: tpl.familyMember,
       });
+
+      const now = Date.now();
+      const patch: Partial<Template> = {
+        uses: (tpl.uses || 0) + 1,
+        lastUsed: now,
+        ...(tpl.frequency && tpl.nextDue
+          ? { nextDue: rollForward(tpl.frequency, tpl.nextDue, today, tpl.dueDay) }
+          : {}),
+      };
+
       if (isLocalRef.current) {
         setData((prev) => ({
           ...prev,
-          templates: prev.templates.map((t) =>
-            t.id === id ? { ...t, uses: t.uses + 1, lastUsed: Date.now() } : t,
-          ),
+          templates: prev.templates.map((t) => (t.id === id ? { ...t, ...patch } : t)),
         }));
       } else {
         const { db } = await guardCloud();
         await updateDoc(doc(db, "users", user!.uid, "templates", id), {
-          uses: (tpl.uses || 0) + 1,
-          lastUsed: Date.now(),
-          updatedAt: Date.now(),
+          ...patch,
+          updatedAt: now,
           updatedBy: user!.uid,
         }).catch(() => undefined);
       }
       return tx;
     },
-    [addTransaction, data.templates, guardCloud, updateTemplate, user],
+    [addTransaction, data.templates, data.transactions, guardCloud, user],
   );
 
   /* ──────────────  ফোল্ডার ও খাত  ────────────── */

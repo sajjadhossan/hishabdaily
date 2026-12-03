@@ -38,6 +38,7 @@ import {
   monthComparison,
   monthEndProjection,
 } from "@/lib/insights";
+import { dueLabel, frequencyLabel, pendingTemplates } from "@/lib/recurrence";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -110,6 +111,10 @@ export default function DashboardPage() {
   const debt = useMemo(() => debtSummary(debts), [debts]);
 
   const today = todayISO();
+  const pending = useMemo(
+    () => pendingTemplates(templates, transactions, today),
+    [templates, transactions, today],
+  );
   const insights = useMemo(() => {
     return {
       comparison: monthComparison(transactions, month),
@@ -132,7 +137,11 @@ export default function DashboardPage() {
   async function addFromTemplate(id: string, name: string, amount: number) {
     setAddingId(id);
     try {
-      await useTemplate(id);
+      const created = await useTemplate(id);
+      if (!created) {
+        toast("আজ এই টেমপ্লেটটি আগেই যোগ করা হয়েছে", "error");
+        return;
+      }
       toast(`যোগ হয়েছে: ${name} · ${formatMoney(amount, { currency, bengali })}`);
     } catch (err) {
       toast((err as Error).message || "যোগ করা যায়নি", "error");
@@ -415,6 +424,51 @@ export default function DashboardPage() {
           )}
         </Card>
       </section>
+
+      {/* আজ যোগ করুন — পুনরাবৃত্তি */}
+      {pending.length ? (
+        <section className="mt-6">
+          <SectionTitle
+            title="আজ যোগ করুন"
+            subtitle="পুনরাবৃত্তি থেকে বাকি আছে"
+            action={<CalendarClock className="size-4 text-warn" />}
+          />
+          <Card className="divide-y divide-line">
+            {pending.slice(0, 5).map((t) => {
+              const overdue = t.nextDue ? t.nextDue < today : false;
+              return (
+                <div key={t.id} className="flex items-center gap-2.5 p-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-[19px]">
+                    {t.emoji}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12.5px] font-bold text-ink">{t.name}</p>
+                    <p className="truncate text-[10.5px] text-muted">
+                      {frequencyLabel(t.frequency)}
+                      {t.nextDue ? ` · ${dueLabel(t.nextDue, today, bengali)}` : ""}
+                      {overdue ? (
+                        <span className="ml-1 font-semibold text-warn">· মিস হয়েছে</span>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="tabular text-[11.5px] font-bold text-ink">
+                      {formatMoney(t.amount, { currency, bengali })}
+                    </p>
+                    <button
+                      onClick={() => addFromTemplate(t.id, t.name, t.amount)}
+                      disabled={addingId === t.id}
+                      className="mt-1 rounded-lg bg-brand px-2.5 py-1 text-[10.5px] font-bold text-white transition active:scale-95 disabled:opacity-60"
+                    >
+                      {addingId === t.id ? "যোগ হচ্ছে…" : "+ যোগ"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        </section>
+      ) : null}
 
       {/* নিয়মিত কেনাকাটা */}
       <section className="mt-6">

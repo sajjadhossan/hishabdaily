@@ -29,7 +29,8 @@ import {
   useToast,
 } from "@/components/ui";
 import { useData, type TemplateInput } from "@/lib/data";
-import type { Folder, Template, TxType } from "@/lib/types";
+import type { Folder, Template, TemplateFrequency, TxType } from "@/lib/types";
+import { dueLabel, frequencyLabel } from "@/lib/recurrence";
 import { cn, formatMoney, todayISO } from "@/lib/utils";
 
 const EMOJIS = [
@@ -89,7 +90,11 @@ export default function TemplatesPage() {
   async function quickAdd(t: Template) {
     setBusyId(t.id);
     try {
-      await useTemplate(t.id);
+      const created = await useTemplate(t.id);
+      if (!created) {
+        toast("আজ এই টেমপ্লেটটি আগেই যোগ করা হয়েছে", "error");
+        return;
+      }
       toast(`যোগ হয়েছে: ${t.name} · ${formatMoney(t.amount, { currency, bengali })}`);
     } catch (err) {
       toast((err as Error).message || "যোগ করা যায়নি", "error");
@@ -262,7 +267,23 @@ export default function TemplatesPage() {
                   <span className="truncate rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">
                     {t.category}
                   </span>
-                  <span className="text-[10px] text-muted">{t.uses} বার</span>
+                  {t.frequency && t.nextDue ? (
+                    <span
+                      className={cn(
+                        "truncate rounded-full px-1.5 py-0.5 text-[10px] font-bold",
+                        t.nextDue <= todayISO()
+                          ? "bg-warn/15 text-warn"
+                          : "bg-brand-soft text-brand-700 dark:text-brand-300",
+                      )}
+                    >
+                      🔁 {frequencyLabel(t.frequency)} ·{" "}
+                      {t.nextDue <= todayISO()
+                        ? dueLabel(t.nextDue, todayISO(), bengali)
+                        : t.nextDue}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-muted">{t.uses} বার</span>
+                  )}
                 </div>
               </button>
 
@@ -543,6 +564,8 @@ function TemplateForm({
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("");
   const [familyMember, setFamilyMember] = useState("");
+  const [frequency, setFrequency] = useState<"" | TemplateFrequency>("");
+  const [nextDue, setNextDue] = useState(todayISO());
   const [saving, setSaving] = useState(false);
 
   const categories = useMemo(
@@ -564,6 +587,8 @@ function TemplateForm({
       setUnit(editing.unit || "");
       setFamilyMember(editing.familyMember || "");
       setFolderId(editing.folderId || "");
+      setFrequency(editing.frequency || "");
+      setNextDue(editing.nextDue || todayISO());
     } else {
       setType("expense");
       setName("");
@@ -576,6 +601,8 @@ function TemplateForm({
       setQuantity("");
       setUnit("");
       setFamilyMember("");
+      setFrequency("");
+      setNextDue(todayISO());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing?.id]);
@@ -609,6 +636,12 @@ function TemplateForm({
         quantity: quantity ? Number(quantity) : undefined,
         unit: unit || undefined,
         familyMember: familyMember || undefined,
+        frequency: frequency || undefined,
+        nextDue: frequency ? nextDue || todayISO() : undefined,
+        dueDay:
+          frequency === "monthly"
+            ? Number((nextDue || todayISO()).slice(8, 10)) || undefined
+            : undefined,
       });
     } catch (err) {
       toast((err as Error).message || "সেভ করা যায়নি", "error");
@@ -685,6 +718,38 @@ function TemplateForm({
             ))}
           </Select>
         </Field>
+
+        <Field
+          label="পুনরাবৃত্তি (ঐচ্ছিক)"
+          hint="ড্যাশবোর্ডে “আজ যোগ করুন” তালিকায় দেখাবে — নিজে থেকে টাকা কাটবে না"
+        >
+          <Select
+            value={frequency}
+            onChange={(e) => setFrequency(e.target.value as "" | TemplateFrequency)}
+          >
+            <option value="">শুধু ম্যানুয়াল</option>
+            <option value="daily">প্রতিদিন</option>
+            <option value="weekly">প্রতি সপ্তাহে</option>
+            <option value="monthly">প্রতি মাসে</option>
+          </Select>
+        </Field>
+
+        {frequency ? (
+          <Field
+            label="পরবর্তী কিস্তি"
+            hint={
+              frequency === "monthly"
+                ? "মাসিক হলে এই দিনটিই ধরে রাখা হবে — ফেব্রুয়ারিতে ২৮/২৯ হলেও পরে আবার সেই দিনে ফিরবে"
+                : "এই তারিখ থেকে ড্যাশবোর্ডে দেখানো শুরু হবে"
+            }
+          >
+            <Input
+              type="date"
+              value={nextDue}
+              onChange={(e) => setNextDue(e.target.value)}
+            />
+          </Field>
+        ) : null}
 
         <OptionalFields
           quantity={quantity}

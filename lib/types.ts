@@ -67,12 +67,21 @@ export interface Template {
   quantity?: number;
   unit?: string;
   familyMember?: string;
+  /** ঐচ্ছিক পুনরাবৃত্তি — না দিলে শুধু ম্যানুয়াল টেমপ্লেট */
+  frequency?: TemplateFrequency;
+  /** ঐচ্ছিক: পরবর্তী কবে দিতে হবে (YYYY-MM-DD) */
+  nextDue?: string;
+  /** মাসিক পুনরাবৃত্তিতে মূল দিন (যেমন ৩১) — ফেব্রুয়ারিতে ২৮/২৯ হলেও পরে ৩১-এ ফেরে */
+  dueDay?: number;
   uses: number;
   lastUsed?: number;
   createdAt: number;
   updatedAt?: number;
   updatedBy?: string;
 }
+
+/** নিয়মিত টেমপ্লেটের পুনরাবৃত্তি */
+export type TemplateFrequency = "daily" | "weekly" | "monthly";
 
 export interface Contact {
   id: string;
