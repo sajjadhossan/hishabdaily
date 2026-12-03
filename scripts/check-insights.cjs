@@ -150,7 +150,16 @@ check("বাজেট: ৮০% সতর্ক, ১০০% ছাড়াল�
   assert.equal(warn.level, "warn");
   close(warn.usedPct, (1500 / 1800) * 100, "usedPct");
   close(warn.remaining, 300, "remaining");
+  assert.equal(warn.daysRemaining, 18);
   close(warn.dailyLeft, 300 / 18, "dailyLeft");
+
+  // ঠিক ৮০% আর ঠিক ১০০%-এর সীমানা
+  assert.equal(budgetStatus(800, 1000, "2026-02", "2026-02-10").level, "warn");
+  const exact = budgetStatus(1000, 1000, "2026-02", "2026-02-10");
+  assert.equal(exact.level, "warn");
+  close(exact.remaining, 0, "exact remaining");
+  close(exact.dailyLeft, 0, "exact dailyLeft");
+  assert.equal(budgetStatus(1000.01, 1000, "2026-02", "2026-02-10").level, "over");
 
   const over = budgetStatus(1500, 1400, "2026-02", "2026-02-10");
   assert.equal(over.level, "over");

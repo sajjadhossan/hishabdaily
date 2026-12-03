@@ -549,7 +549,7 @@ export default function SettingsPage() {
             <div className="flex items-end gap-2">
               <Field
                 label="মাসিক বাজেট"
-                hint="০ রাখলে বাজেট হিসাব বন্ধ থাকবে"
+                hint="৮০% হলে ড্যাশবোর্ডে সতর্কতা; ০ রাখলে বন্ধ"
                 className="flex-1"
               >
                 <Input

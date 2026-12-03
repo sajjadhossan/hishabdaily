@@ -28,11 +28,11 @@ import {
   digits,
   formatMoney,
   monthLabel,
-  percent,
   todayISO,
 } from "@/lib/utils";
 import { categoryStats, debtSummary, inMonth, totals } from "@/lib/stats";
 import {
+  budgetStatus,
   categoryDeltas,
   dailyAverage,
   monthComparison,
@@ -120,8 +120,10 @@ export default function DashboardPage() {
   }, [transactions, month, today]);
 
   const budget = settings.monthlyBudget;
-  const budgetPct = percent(expense, budget);
-  const remaining = budget - expense;
+  const budgetState = useMemo(
+    () => budgetStatus(expense, budget, month, today),
+    [expense, budget, month, today],
+  );
   const expenseUp = prevTotals.expense > 0 ? expense >= prevTotals.expense : false;
   const todayExpense = monthTx
     .filter((t) => t.date === new Date().toISOString().slice(0, 10) && t.type === "expense")
@@ -205,23 +207,52 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between text-[10.5px] font-medium text-white/70">
                 <span>মাসিক বাজেট {formatMoney(budget, { currency, bengali })}</span>
                 <span>
-                  {remaining >= 0
-                    ? `বাকি ${formatMoney(remaining, { currency, bengali })}`
-                    : `${formatMoney(-remaining, { currency, bengali })} বেশি`}
+                  {budgetState.remaining > 0
+                    ? `বাকি ${formatMoney(budgetState.remaining, { currency, bengali })}`
+                    : budgetState.remaining < 0
+                      ? `${formatMoney(-budgetState.remaining, { currency, bengali })} বেশি`
+                      : "বাজেট শেষ"}
                 </span>
               </div>
               <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
                 <div
                   className={
                     "h-full rounded-full transition-all duration-500 " +
-                    (budgetPct >= 100
+                    (budgetState.remaining <= 0
                       ? "bg-red-300"
-                      : budgetPct >= 80
+                      : budgetState.level === "warn"
                         ? "bg-amber-300"
                         : "bg-white")
                   }
-                  style={{ width: `${Math.min(100, budgetPct)}%` }}
+                  style={{ width: `${Math.min(100, budgetState.usedPct)}%` }}
                 />
+              </div>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[9.5px] font-medium text-white/60">
+                <span
+                  className={
+                    "shrink-0 rounded-full px-1.5 py-0.5 font-semibold " +
+                    (budgetState.remaining < 0
+                      ? "bg-red-300/20 text-red-100"
+                      : budgetState.level === "warn"
+                        ? "bg-amber-300/20 text-amber-100"
+                        : "bg-white/10 text-white/70")
+                  }
+                >
+                  {budgetState.remaining < 0
+                    ? "বাজেট ছাড়িয়েছে"
+                    : budgetState.remaining === 0
+                      ? "বাজেট শেষ"
+                      : `${digits(Math.round(budgetState.usedPct), bengali)}% ব্যবহৃত`}
+                </span>
+                <span className="truncate">
+                  {budgetState.remaining > 0
+                    ? budgetState.daysRemaining > 0
+                      ? `দিনে ${formatMoney(budgetState.dailyLeft, { currency, bengali })} · ${digits(budgetState.daysRemaining, bengali)} দিন বাকি`
+                      : "মাস শেষ · বাজেটের মধ্যে ছিল"
+                    : budgetState.remaining < 0
+                      ? "খরচ কমানোর সময়"
+                      : "এই মাসের বাজেট শেষ"}
+                </span>
               </div>
             </div>
           ) : (

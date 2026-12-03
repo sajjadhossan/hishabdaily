@@ -71,6 +71,8 @@ export interface BudgetStatus {
   remaining: number;
   usedPct: number;
   level: BudgetLevel;
+  /** মাসে আর কত দিন বাকি (চলতি/ভবিষ্যৎ মাসে), পুরোনো মাসে 0 */
+  daysRemaining: number;
   /** বাকি দিনে প্রতিদিন কত খরচ করা যায়; বাজেট শেষ/ছাড়ালে 0 */
   dailyLeft: number;
 }
@@ -224,6 +226,7 @@ export function budgetStatus(
     remaining,
     usedPct,
     level,
+    daysRemaining,
     dailyLeft: remaining > 0 && daysRemaining > 0 ? remaining / daysRemaining : 0,
   };
 }
