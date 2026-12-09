@@ -99,7 +99,6 @@ function dashboardPass() {
 function listPass() {
   const filtered = transactions
     .filter((t) => t.date.startsWith(month))
-    .filter((t) => (t.type === "expense" ? true : true))
     .sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
   const sums = totals(filtered);
   const map = new Map();

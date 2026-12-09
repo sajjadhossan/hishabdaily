@@ -13,7 +13,6 @@ import {
   Modal,
   Segmented,
   Switch,
-  Textarea,
   useToast,
 } from "./ui";
 import { OptionalFields } from "./optional-fields";
@@ -56,6 +55,7 @@ export function TransactionForm({
 
   const currency = settings.currency;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: form only re-initializes when the modal opens or the edited transaction changes
   useEffect(() => {
     if (!open) return;
     const src: Partial<TxInput> = editing ?? preset ?? {};
@@ -200,6 +200,7 @@ export function TransactionForm({
                 {currency}
               </span>
               <input
+                // biome-ignore lint/a11y/noAutofocus: amount is the primary field of this modal; focusing it opens the numeric keyboard
                 autoFocus
                 inputMode="decimal"
                 value={amount}

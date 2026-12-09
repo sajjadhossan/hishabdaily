@@ -35,7 +35,7 @@ import { canonicalPerson, type MergeReport, mergeBatches } from "@/lib/importers
 import { knownFingerprints, recordImport, wasImported } from "@/lib/importers/history";
 import { rowFingerprint } from "@/lib/importers/normalize";
 import { parseImportFile } from "@/lib/importers/parse-file";
-import { filterDuplicates, kindLabel, rowsFromFreeText } from "@/lib/importers/parse-tabular";
+import { filterDuplicates, rowsFromFreeText } from "@/lib/importers/parse-tabular";
 import { buildReconcileReport, type ReconcileNode } from "@/lib/importers/reconcile";
 import type {
   ImportKind,

@@ -42,7 +42,7 @@ import { dueLabel, frequencyLabel, pendingTemplates } from "@/lib/recurrence";
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { transactions, templates, debts, settings, useTemplate } = useData();
+  const { transactions, templates, debts, settings, applyTemplate } = useData();
   const openForm = useQuickAdd();
   const toast = useToast();
   const [month, setMonth] = useState(currentMonth());
@@ -137,7 +137,7 @@ export default function DashboardPage() {
   async function addFromTemplate(id: string, name: string, amount: number) {
     setAddingId(id);
     try {
-      const created = await useTemplate(id);
+      const created = await applyTemplate(id);
       if (!created) {
         toast("আজ এই টেমপ্লেটটি আগেই যোগ করা হয়েছে", "error");
         return;
@@ -265,7 +265,7 @@ export default function DashboardPage() {
               </div>
             </div>
           ) : (
-            <button
+            <button type="button"
               onClick={() => openForm({ preset: { type: "expense" } })}
               className="mt-4 flex w-full items-center justify-between rounded-xl bg-white/10 px-3 py-2 text-[11px] font-semibold text-white/85 backdrop-blur-sm transition hover:bg-white/15"
             >
@@ -455,7 +455,7 @@ export default function DashboardPage() {
                     <p className="tabular text-[11.5px] font-bold text-ink">
                       {formatMoney(t.amount, { currency, bengali })}
                     </p>
-                    <button
+                    <button type="button"
                       onClick={() => addFromTemplate(t.id, t.name, t.amount)}
                       disabled={addingId === t.id}
                       className="mt-1 rounded-lg bg-brand px-2.5 py-1 text-[10.5px] font-bold text-white transition active:scale-95 disabled:opacity-60"
@@ -487,7 +487,7 @@ export default function DashboardPage() {
         {quick.length ? (
           <div className="no-scrollbar overscroll-x-contain -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
             {quick.map((t) => (
-              <button
+              <button type="button"
                 key={t.id}
                 onClick={() => addFromTemplate(t.id, t.name, t.amount)}
                 disabled={addingId === t.id}
@@ -623,7 +623,7 @@ export default function DashboardPage() {
               <p className="text-[11.5px] text-muted">
                 প্রথম খরচ বা আয় যোগ করে হিসাব শুরু করুন।
               </p>
-              <button
+              <button type="button"
                 onClick={() => openForm()}
                 className="mt-1 rounded-xl bg-brand px-4 py-2 text-[12px] font-bold text-white"
               >

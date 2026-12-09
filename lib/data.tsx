@@ -102,7 +102,7 @@ interface DataApi extends AppData {
   addTemplate: (input: TemplateInput) => Promise<Template>;
   updateTemplate: (id: string, patch: Partial<TemplateInput>) => Promise<void>;
   removeTemplate: (id: string) => Promise<void>;
-  useTemplate: (id: string) => Promise<Transaction | null>;
+  applyTemplate: (id: string) => Promise<Transaction | null>;
   addFolder: (input: FolderInput) => Promise<Folder>;
   updateFolder: (id: string, patch: Partial<FolderInput>) => Promise<void>;
   /** ফোল্ডার বিনে যাবে, ভেতরের আইটেম "ফোল্ডার ছাড়া" হয়ে থাকবে */
@@ -340,7 +340,7 @@ async function deleteCollection(db: Firestore, path: string) {
     const snap = await getDocs(query(collection(db, path), limit(300)));
     if (snap.empty) return;
     const batch = writeBatch(db);
-    snap.docs.forEach((d) => batch.delete(d.ref));
+    snap.docs.forEach((d) => { batch.delete(d.ref); });
     await batch.commit();
     if (snap.size < 300) return;
   }
@@ -409,6 +409,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSynced(ok);
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: subscription is keyed by uid, not by user object identity
   useEffect(() => {
     if (authLoading) return;
 
@@ -527,7 +528,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
-      unsubs.forEach((fn) => fn());
+      unsubs.forEach((fn) => { fn(); });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, authLoading, isLocal, markSync]);
@@ -599,9 +600,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
       data.templates
         .filter((t) => affected.has(t.id))
-        .forEach((t) =>
-          batch.update(doc(db, "users", uidStr, "templates", t.id), { folderId: deleteField() }),
-        );
+        .forEach((t) => {
+          batch.update(doc(db, "users", uidStr, "templates", t.id), { folderId: deleteField() });
+        });
       if (catIds.size || affected.size) {
         batch.set(
           doc(db, "users", uidStr),
@@ -696,11 +697,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (folder) {
         data.templates
           .filter((t) => affected.has(t.id))
-          .forEach((t) =>
+          .forEach((t) => {
             batch.update(doc(db, "users", uidStr, "templates", t.id), {
               folderId: folder.originalId,
-            }),
-          );
+            });
+          });
         categories = categories.map((c) =>
           affected.has(c.id) ? { ...c, folderId: folder.originalId } : c,
         );
@@ -763,9 +764,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const uidStr = user!.uid;
       for (let i = 0; i < txs.length; i += 300) {
         const batch = writeBatch(db);
-        txs.slice(i, i + 300).forEach((tx) =>
-          batch.set(doc(db, "users", uidStr, "transactions", tx.id), stripId(tx)),
-        );
+        txs.slice(i, i + 300).forEach((tx) => {
+          batch.set(doc(db, "users", uidStr, "transactions", tx.id), stripId(tx));
+        });
         await batch.commit();
       }
       return txs;
@@ -888,7 +889,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [data.templates, pushToTrash, user],
   );
 
-  const useTemplate = useCallback(
+  const applyTemplate = useCallback(
     async (id: string): Promise<Transaction | null> => {
       const tpl = data.templates.find((t) => t.id === id);
       if (!tpl) return null;
@@ -1054,11 +1055,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (patch.name) {
         data.debts
           .filter((d) => d.contactId === id)
-          .forEach((d) =>
+          .forEach((d) => {
             batch.update(doc(db, "users", user!.uid, "debts", d.id), {
               contactName: patch.name,
-            }),
-          );
+            });
+          });
       }
       await batch.commit();
     },
@@ -1232,9 +1233,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const write = async <T extends { id: string }>(name: string, rows: T[]) => {
         for (let i = 0; i < rows.length; i += 300) {
           const batch = writeBatch(db);
-          rows.slice(i, i + 300).forEach((row) =>
-            batch.set(doc(db, "users", uidStr, name, row.id), stripId(row)),
-          );
+          rows.slice(i, i + 300).forEach((row) => {
+            batch.set(doc(db, "users", uidStr, name, row.id), stripId(row));
+          });
           await batch.commit();
         }
       };
@@ -1293,7 +1294,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       addTemplate,
       updateTemplate,
       removeTemplate,
-      useTemplate,
+      applyTemplate,
       addFolder,
       updateFolder,
       removeFolder,
@@ -1324,7 +1325,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       addTemplate,
       updateTemplate,
       removeTemplate,
-      useTemplate,
+      applyTemplate,
       addFolder,
       updateFolder,
       removeFolder,

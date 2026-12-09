@@ -5,7 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, CheckCircle2, RotateCcw } from "lucide-rea
 import { useData } from "@/lib/data";
 import { DEBT_LABEL, type DebtKind } from "@/lib/types";
 import { cn, todayISO } from "@/lib/utils";
-import { Button, Field, Input, Modal, Switch, Textarea, useToast } from "./ui";
+import { Button, Field, Input, Modal, Switch, useToast } from "./ui";
 
 const KINDS: { kind: DebtKind; icon: typeof ArrowUpRight; hint: string }[] = [
   { kind: "lent", icon: ArrowUpRight, hint: "আমি টাকা দিলাম" },

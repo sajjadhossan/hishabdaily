@@ -69,7 +69,7 @@ function LoadingScreen({ label = "হিসাব লোড হচ্ছে…" 
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, loading, logout, cloudAvailable } = useAuth();
+  const { user, loading, logout } = useAuth();
   const { ready, isLocal, synced, error } = useData();
   const router = useRouter();
   const pathname = usePathname();
@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </p>
               </div>
             </Link>
-            <button
+            <button type="button"
               onClick={() => logout()}
               className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[12px] font-semibold text-muted transition hover:bg-surface-2 hover:text-danger"
             >
@@ -175,6 +175,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-2">
               {!isLocal ? (
                 <span
+                  role="img"
                   className={cn(
                     "size-2 rounded-full",
                     synced ? "bg-emerald-500" : "bg-amber-500",
@@ -229,7 +230,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 if (idx === 2) {
                   return (
                     <div key="fab" className="flex justify-center">
-                      <button
+                      <button type="button"
                         onClick={() => openForm()}
                         aria-label="নতুন লেনদেন"
                         className="-mt-6 grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-700 text-white shadow-lg shadow-brand-700/25 transition active:scale-95"
@@ -240,7 +241,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   );
                 }
                 return (
-                  <button
+                  <button type="button"
                     key="more"
                     onClick={() => setMoreOpen(true)}
                     className="flex flex-col items-center gap-1 py-2.5 text-muted"
@@ -300,7 +301,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Cloud className="size-4 text-brand" /> ব্যাকআপ
             </Link>
-            <button
+            <button type="button"
               onClick={() => {
                 setMoreOpen(false);
                 logout();
@@ -368,22 +369,22 @@ export function MonthSwitcher({
   };
   return (
     <div className="flex items-center gap-1 rounded-full border border-line bg-surface p-0.5">
-      <button
+      <button type="button"
         onClick={() => shift(-1)}
         aria-label="আগের মাস"
         className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2"
       >
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2">
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
           <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
       <span className="min-w-[108px] text-center text-[12px] font-bold text-ink">{label}</span>
-      <button
+      <button type="button"
         onClick={() => shift(1)}
         aria-label="পরের মাস"
         className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2"
       >
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2">
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
           <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>

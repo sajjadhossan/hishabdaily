@@ -118,7 +118,7 @@ export function activeConfig(): FirebaseConfig | null {
 function appCheckSiteKey(): string | null {
   if (typeof window !== "undefined") {
     const stored = window.localStorage.getItem("hishab.recaptchaKey");
-    if (stored && stored.trim()) return stored.trim();
+    if (stored?.trim()) return stored.trim();
   }
   return process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || null;
 }
@@ -173,15 +173,15 @@ export function firebaseReady(): Promise<FirebaseServices | null> {
 export function googleClientId(): string | null {
   if (typeof window !== "undefined") {
     const stored = window.localStorage.getItem("hishab.googleClientId");
-    if (stored && stored.trim()) return stored.trim();
+    if (stored?.trim()) return stored.trim();
   }
   const runtime = activeConfigCache?.googleClientId;
-  if (runtime && runtime.trim()) return runtime.trim();
+  if (runtime?.trim()) return runtime.trim();
   return process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || null;
 }
 
 export function saveGoogleClientId(id: string | null) {
   if (typeof window === "undefined") return;
-  if (id && id.trim()) window.localStorage.setItem("hishab.googleClientId", id.trim());
+  if (id?.trim()) window.localStorage.setItem("hishab.googleClientId", id.trim());
   else window.localStorage.removeItem("hishab.googleClientId");
 }

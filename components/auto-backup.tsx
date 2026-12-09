@@ -96,6 +96,7 @@ export function AutoBackup() {
   runRef.current = run;
 
   // ডেটা বদলালে dirty মার্ক করি — অনলাইনে ফিরলে/ডিবাউন্সে ব্যাকআপ হবে
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ডেটা বদলালে dirty মার্ক করা ইচ্ছাকৃত, তাই সব ডেটা deps-এ আছে
   useEffect(() => {
     if (!ready || !user || user.demo || !settings.autoBackup || !user.google) return;
     dirty.current = true;

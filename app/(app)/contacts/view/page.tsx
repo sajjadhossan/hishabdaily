@@ -202,25 +202,25 @@ function ContactDetailView() {
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 border-t border-line bg-surface-2/40 p-2.5">
-          <button
+          <button type="button"
             onClick={() => openDebt("lent")}
             className="flex items-center justify-center gap-1.5 rounded-xl bg-surface px-2 py-2.5 text-[11.5px] font-bold text-ink shadow-sm transition hover:bg-surface-2"
           >
             <ArrowUpRight className="size-3.5 text-brand" /> টাকা দিলাম
           </button>
-          <button
+          <button type="button"
             onClick={() => openDebt("borrowed")}
             className="flex items-center justify-center gap-1.5 rounded-xl bg-surface px-2 py-2.5 text-[11.5px] font-bold text-ink shadow-sm transition hover:bg-surface-2"
           >
             <ArrowDownLeft className="size-3.5 text-danger" /> টাকা নিলাম
           </button>
-          <button
+          <button type="button"
             onClick={() => openDebt("lent_repaid")}
             className="flex items-center justify-center gap-1.5 rounded-xl bg-surface px-2 py-2.5 text-[11.5px] font-bold text-ink shadow-sm transition hover:bg-surface-2"
           >
             <CheckCircle2 className="size-3.5 text-brand" /> ফেরত পেলাম
           </button>
-          <button
+          <button type="button"
             onClick={() => openDebt("borrowed_repaid")}
             className="flex items-center justify-center gap-1.5 rounded-xl bg-surface px-2 py-2.5 text-[11.5px] font-bold text-ink shadow-sm transition hover:bg-surface-2"
           >
@@ -269,7 +269,7 @@ function ContactDetailView() {
                     </p>
                     <p className="text-[10px] text-muted">ব্যালেন্সে</p>
                   </div>
-                  <button
+                  <button type="button"
                     onClick={() => setDebtToDelete(d)}
                     aria-label="এন্ট্রি মুছুন"
                     className="grid size-8 shrink-0 place-items-center rounded-lg text-muted/70 hover:bg-danger/10 hover:text-danger"

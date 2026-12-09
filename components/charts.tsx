@@ -30,14 +30,15 @@ export function Donut({
 
   return (
     <div className={cn("relative shrink-0", className)} style={{ width: size, height: size }}>
-      <svg viewBox="0 0 100 100" width={size} height={size} className="-rotate-90">
+      <svg viewBox="0 0 100 100" width={size} height={size} className="-rotate-90" role="img">
+        <title>খাতভিত্তিক বিভাজন</title>
         <circle cx="50" cy="50" r={radius} fill="none" stroke="currentColor" strokeWidth={thickness} className="text-surface-2" />
         {total > 0 &&
-          segments.map((s, i) => {
+          segments.map((s) => {
             const dash = (s.value / total) * circumference;
             const el = (
               <circle
-                key={`${s.label}-${i}`}
+                key={`${s.label}-${s.value}-${s.color}`}
                 cx="50"
                 cy="50"
                 r={radius}
@@ -83,8 +84,8 @@ export function MonthlyBars({
   return (
     <div>
       <div className={cn("flex items-end justify-between gap-1.5", compact ? "h-28" : "h-40")}>
-        {data.map((d, i) => (
-          <div key={`${d.label}-${i}`} className="group flex min-w-0 flex-1 flex-col items-center gap-1.5">
+        {data.map((d) => (
+          <div key={d.label} className="group flex min-w-0 flex-1 flex-col items-center gap-1.5">
             <div className="flex h-full w-full items-end justify-center gap-[3px]">
               <div
                 className="w-1/2 max-w-[13px] rounded-t-[4px] bg-brand/85 transition-all duration-500 group-hover:bg-brand"
@@ -120,18 +121,22 @@ export function MiniBars({
   values,
   color = "rgb(var(--brand))",
   height = 36,
+  fluid = false,
 }: {
   values: number[];
   color?: string;
   height?: number;
+  /** true হলে বারগুলো পুরো প্রস্থ জুড়ে সমানভাবে ছড়িয়ে যাবে */
+  fluid?: boolean;
 }) {
   const max = Math.max(1, ...values);
   return (
-    <div className="flex items-end gap-1" style={{ height }}>
+    <div className={cn("flex items-end gap-1", fluid && "w-full")} style={{ height }}>
       {values.map((v, i) => (
         <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: sparkline values are primitives with no stable identity
           key={i}
-          className="w-1.5 rounded-full transition-all"
+          className={cn("rounded-full transition-all", fluid ? "flex-1" : "w-1.5")}
           style={{
             height: `${Math.max(8, (v / max) * 100)}%`,
             backgroundColor: color,

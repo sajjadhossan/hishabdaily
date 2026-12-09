@@ -38,7 +38,7 @@ export function buildBackup(
   };
 }
 
-export function backupFileName(userName = "user"): string {
+export function backupFileName(_userName = "user"): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 16);
   return `hishab-backup-${stamp}.json`;
 }

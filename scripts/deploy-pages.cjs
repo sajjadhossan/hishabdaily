@@ -97,7 +97,7 @@ async function main() {
     fail("out/ ফোল্ডারে স্ট্যাটিক বিল্ড নেই — আগে `pnpm build:pages` চালান");
 
   const accountId = await getAccountId();
-  const project = await ensureProject(accountId);
+  await ensureProject(accountId);
   console.log(`📦 আপলোড হচ্ছে → ${projectName}`);
 
   const files = walk(outDir);

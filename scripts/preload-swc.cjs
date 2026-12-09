@@ -6,9 +6,9 @@ if (process.platform === "android") {
   try {
     const { loadBindings } = require("next/dist/build/swc");
     loadBindings(true).catch((err) => {
-      console.error("[hishab] SWC WASM প্রিলোড ব্যর্থ:", err && err.message);
+      console.error("[hishab] SWC WASM প্রিলোড ব্যর্থ:", err?.message);
     });
   } catch (err) {
-    console.error("[hishab] SWC প্রিলোড করা যায়নি:", err && err.message);
+    console.error("[hishab] SWC প্রিলোড করা যায়নি:", err?.message);
   }
 }

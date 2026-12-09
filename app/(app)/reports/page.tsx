@@ -196,7 +196,7 @@ export default function ReportsPage() {
             <MonthSwitcher value={month} onChange={setMonth} label={monthLabel(month, bengali)} />
           ) : (
             <div className="flex items-center gap-1 rounded-full border border-line bg-surface p-0.5">
-              <button
+              <button type="button"
                 onClick={() => setYear((y) => y - 1)}
                 className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2"
                 aria-label="আগের বছর"
@@ -206,7 +206,7 @@ export default function ReportsPage() {
               <span className="min-w-[72px] text-center text-[12px] font-bold text-ink">
                 {bengali ? toBengaliDigits(year) : year}
               </span>
-              <button
+              <button type="button"
                 onClick={() => setYear((y) => y + 1)}
                 className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2"
                 aria-label="পরের বছর"

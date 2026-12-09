@@ -80,7 +80,7 @@ interface GitHubRelease {
 function parseVersion(value: string): number[] {
   return value
     .replace(/^v/i, "")
-    .split(/[.+\-]/)
+    .split(/[.+-]/)
     .map((part) => Number.parseInt(part, 10))
     .filter((n) => Number.isFinite(n));
 }

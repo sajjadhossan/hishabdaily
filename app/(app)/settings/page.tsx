@@ -169,10 +169,6 @@ export default function SettingsPage() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const bengali = settings.bengaliNumerals;
-  const currency = settings.currency;
-  const cats = settings.categories.filter((c) => c.type === catType || (catType === "expense" && c.type === "both"));
-
   async function requireToken(interactive = true): Promise<string | null> {
     // APK-তে নেটিভ Google অনুমতি; ওয়েবে Firebase Google সাইন-ইনের টোকেন।
     // কোনো পদ্ধতিতেই ব্রাউজারের GIS Client ID fallback ব্যবহার করি না।
@@ -602,14 +598,14 @@ export default function SettingsPage() {
                   <span>{f.emoji}</span>
                   {f.parentId ? <span className="text-muted">↳</span> : null}
                   {f.name}
-                  <button
+                  <button type="button"
                     onClick={() => openFolderForm(f)}
                     aria-label={`${f.name} সম্পাদনা`}
                     className="grid size-5 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-brand"
                   >
                     <Pencil className="size-3" />
                   </button>
-                  <button
+                  <button type="button"
                     onClick={() => setFolderToDelete(f)}
                     aria-label={`${f.name} মুছুন`}
                     className="grid size-5 place-items-center rounded-full text-muted hover:bg-danger/10 hover:text-danger"
@@ -635,7 +631,7 @@ export default function SettingsPage() {
               >
                 <span>{c.emoji}</span>
                 {c.name}
-                <button
+                <button type="button"
                   onClick={() => setCatToDelete(c)}
                   aria-label={`${c.name} মুছুন`}
                   className="grid size-5 place-items-center rounded-full text-muted hover:bg-danger/10 hover:text-danger"
@@ -645,7 +641,7 @@ export default function SettingsPage() {
               </span>
             ))}
           </div>
-          <button
+          <button type="button"
             onClick={() => setCatOpen(true)}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line py-2 text-[11.5px] font-semibold text-muted hover:border-brand/40 hover:text-brand"
           >
@@ -666,7 +662,7 @@ export default function SettingsPage() {
               >
                 <Wallet className="size-3 text-muted" />
                 {a}
-                <button
+                <button type="button"
                   onClick={() => removeAccount(a)}
                   aria-label={`${a} সরান`}
                   className="grid size-5 place-items-center rounded-full text-muted hover:bg-danger/10 hover:text-danger"
@@ -706,7 +702,7 @@ export default function SettingsPage() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-3 pr-1.5 text-[11.5px] font-semibold text-ink"
               >
                 {u}
-                <button
+                <button type="button"
                   onClick={() => updateSettings({ units: settings.units.filter((x) => x !== u) })}
                   aria-label={`${u} সরান`}
                   className="grid size-5 place-items-center rounded-full text-muted hover:bg-danger/10 hover:text-danger"
@@ -747,7 +743,7 @@ export default function SettingsPage() {
                   className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-3 pr-1.5 text-[11.5px] font-semibold text-ink"
                 >
                   {m}
-                  <button
+                  <button type="button"
                     onClick={() =>
                       updateSettings({
                         familyMembers: settings.familyMembers.filter((x) => x !== m),
@@ -921,7 +917,7 @@ export default function SettingsPage() {
             <ChevronRight className="size-4 text-muted" />
           </Link>
 
-          <button
+          <button type="button"
             onClick={exportCsv}
             className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-surface-2/60"
           >
@@ -937,7 +933,7 @@ export default function SettingsPage() {
             <ChevronRight className="size-4 text-muted" />
           </button>
 
-          <button
+          <button type="button"
             onClick={() => fileRef.current?.click()}
             className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-surface-2/60"
           >
@@ -962,7 +958,7 @@ export default function SettingsPage() {
             }}
           />
 
-          <button
+          <button type="button"
             onClick={() => setClearOpen(true)}
             className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-danger/5"
           >
@@ -1047,7 +1043,7 @@ export default function SettingsPage() {
           </Link>
 
           {customConfigured && envConfigured ? (
-            <button
+            <button type="button"
               onClick={() => {
                 saveConfigToStorage(null);
                 toast("কাস্টম কনফিগ সরানো হয়েছে — env কনফিগ ব্যবহার হবে");
@@ -1064,7 +1060,7 @@ export default function SettingsPage() {
             </button>
           ) : null}
 
-          <button
+          <button type="button"
             onClick={() => logout()}
             className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-danger/5"
           >
@@ -1259,7 +1255,7 @@ export default function SettingsPage() {
                 >
                   <FolderOpen className="size-3.5" /> রিস্টোর
                 </Button>
-                <button
+                <button type="button"
                   onClick={async () => {
                     try {
                       const token = await requireToken();

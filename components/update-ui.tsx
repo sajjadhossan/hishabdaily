@@ -87,7 +87,7 @@ function useApkUpdate(auto: boolean) {
       });
 
       try {
-        let result;
+        let result: Awaited<ReturnType<typeof installDownloadedApk>>;
         if (useSaved) {
           try {
             result = await installDownloadedApk();
@@ -204,7 +204,7 @@ export function UpdateBanner() {
             </a>
           </div>
         </div>
-        <button
+        <button type="button"
           onClick={() => setDismissed(true)}
           aria-label="বন্ধ করুন"
           className="grid size-6 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2"
@@ -257,7 +257,7 @@ export function UpdateBanner() {
       <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-danger/30 bg-danger/10 px-3.5 py-3 text-[12px] text-danger">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <span className="min-w-0 flex-1">{error}</span>
-        <button
+        <button type="button"
           onClick={() => setDismissed(true)}
           aria-label="বন্ধ করুন"
           className="grid size-6 shrink-0 place-items-center rounded-full hover:bg-danger/10"

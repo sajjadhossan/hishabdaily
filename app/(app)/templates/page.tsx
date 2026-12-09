@@ -47,7 +47,7 @@ export default function TemplatesPage() {
     addTemplate,
     updateTemplate,
     removeTemplate,
-    useTemplate,
+    applyTemplate,
     addFolder,
     updateFolder,
     removeFolder,
@@ -90,7 +90,7 @@ export default function TemplatesPage() {
   async function quickAdd(t: Template) {
     setBusyId(t.id);
     try {
-      const created = await useTemplate(t.id);
+      const created = await applyTemplate(t.id);
       if (!created) {
         toast("আজ এই টেমপ্লেটটি আগেই যোগ করা হয়েছে", "error");
         return;
@@ -240,7 +240,7 @@ export default function TemplatesPage() {
               key={t.id}
               className="group relative overflow-hidden rounded-2xl border border-line bg-surface p-3.5 shadow-card transition hover:border-brand/40"
             >
-              <button
+              <button type="button"
                 onClick={() => quickAdd(t)}
                 disabled={busyId === t.id}
                 className="block w-full text-left disabled:opacity-60"
@@ -290,7 +290,7 @@ export default function TemplatesPage() {
               <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2">
                 <span className="text-[10px] font-medium text-muted">{t.account}</span>
                 <div className="flex items-center gap-0.5">
-                  <button
+                  <button type="button"
                     onClick={() => {
                       setEditing(t);
                       setFormOpen(true);
@@ -300,7 +300,7 @@ export default function TemplatesPage() {
                   >
                     <Pencil className="size-3.5" />
                   </button>
-                  <button
+                  <button type="button"
                     onClick={() => setDeleting(t)}
                     aria-label="মুছুন"
                     className="grid size-7 place-items-center rounded-lg text-muted hover:bg-danger/10 hover:text-danger"
@@ -441,6 +441,7 @@ function FolderForm({
   const [saving, setSaving] = useState(false);
   const colors = ["#0C906A", "#8b5cf6", "#f97316", "#3b82f6", "#ec4899", "#eab308"];
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ফর্মটি শুধু মডাল খোলার সময় editing আইটেম থেকে রিসেট হয়; editing?.id ইচ্ছাকৃত ট্রিগার
   useEffect(() => {
     if (!open) return;
     setName(editing?.name || "");
@@ -573,6 +574,7 @@ function TemplateForm({
     [settings.categories, type],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: editing আইটেম বদলালে (id) ফর্ম রিসেট হয়; মাঝপথে টাইপ করা মান নষ্ট না করতে নির্দিষ্ট deps
   useEffect(() => {
     if (!open) return;
     if (editing) {

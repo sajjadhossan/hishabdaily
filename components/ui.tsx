@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -127,7 +126,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   return (
-    <button
+    <button type="button"
       {...rest}
       disabled={disabled || loading}
       className={cn(
@@ -151,7 +150,7 @@ export function IconButton({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button
+    <button type="button"
       {...rest}
       aria-label={label}
       title={label}
@@ -181,6 +180,7 @@ export function Field({
   className?: string;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is passed as children and rendered inside this label
     <label className={cn("block space-y-1.5", className)}>
       {label ? (
         <span className="block text-[13px] font-semibold text-ink/80">{label}</span>
@@ -297,7 +297,9 @@ export function Modal({
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4">
-      <div
+      <button
+        type="button"
+        aria-label="বন্ধ করুন"
         className="absolute inset-0 bg-black/45 backdrop-blur-[2px] animate-[fade-up_.2s_ease]"
         onClick={onClose}
       />
@@ -540,6 +542,7 @@ export function Avatar({
   if (src) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
+      // biome-ignore lint/performance/noImgElement: avatar src can be a data URI from the user's profile; next/image adds no benefit here
       <img
         src={src}
         alt={name}
@@ -565,6 +568,7 @@ export function Logo({ size = 36, withText = false }: { size?: number; withText?
   return (
     <span className="inline-flex items-center gap-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* biome-ignore lint/performance/noImgElement: small static SVG brand icon; next/image would only add overhead */}
       <img
         src="/icon.svg"
         alt="হিসাব"

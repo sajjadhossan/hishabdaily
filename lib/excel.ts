@@ -20,7 +20,7 @@ function esc(text: string): string {
 function sheetName(name: string): string {
   return (
     name
-      .replace(/[\\/?*\[\]:]/g, "-")
+      .replace(/[\\/?*[\]:]/g, "-")
       .replace(/^\s+|\s+$/g, "")
       .slice(0, 31) || "Report"
   );

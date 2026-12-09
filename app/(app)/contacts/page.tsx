@@ -45,7 +45,7 @@ export default function ContactsPage() {
         title="দেনা-পাওনা"
         subtitle="কার কাছে কত পাবেন, কাকে কত দিতে হবে"
         action={
-          <button
+          <button type="button"
             onClick={() => setAddOpen(true)}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-[12.5px] font-bold text-white shadow-sm"
           >
@@ -155,7 +155,7 @@ export default function ContactsPage() {
             title={q ? "কাউকে পাওয়া যায়নি" : "এখনো কোনো ব্যক্তি যোগ করা হয়নি"}
             message="যার সাথে টাকা লেনদেন আছে তাকে যোগ করুন — কে কত পাবেন বা দেবেন সহজে মনে থাকবে।"
             action={
-              <button
+              <button type="button"
                 onClick={() => setAddOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-[12px] font-bold text-white"
               >

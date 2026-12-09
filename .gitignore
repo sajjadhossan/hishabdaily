@@ -15,6 +15,7 @@ next-env.d.ts
 .env
 .env.local
 .env*.local
+!.env.example
 /firebase-config.json
 
 # misc
@@ -32,4 +33,11 @@ yarn-error.log*
 
 # vercel
 .vercel
-.env*
+
+# nimbus vault / phase1
+services/telegram-gateway/data/
+services/telegram-gateway/tdlib-data/
+*.session
+typeorm/
+docker-data/
+

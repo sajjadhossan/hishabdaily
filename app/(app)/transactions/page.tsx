@@ -40,6 +40,7 @@ export default function TransactionsPage() {
   const [detail, setDetail] = useState<Transaction | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ফিল্টার/মাস বদলালে পেজিনেশন রিসেট করা ইচ্ছাকৃত
   useEffect(() => {
     setVisible(PAGE_SIZE);
   }, [month, type, q]);
@@ -90,7 +91,7 @@ export default function TransactionsPage() {
         subtitle={`${digits(filtered.length, bengali)}টি লেনদেন পাওয়া গেছে`}
         action={
           <div className="flex items-center gap-1.5">
-            <button
+            <button type="button"
               onClick={() => setShowSearch((s) => !s)}
               className="grid size-10 place-items-center rounded-xl border border-line bg-surface text-muted lg:hidden"
               aria-label="খুঁজুন"
@@ -143,7 +144,7 @@ export default function TransactionsPage() {
               className="pl-9 pr-9"
             />
             {q ? (
-              <button
+              <button type="button"
                 onClick={() => setQ("")}
                 aria-label="মুছুন"
                 className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-surface-2"
@@ -176,7 +177,7 @@ export default function TransactionsPage() {
                 label={monthLabel(month, bengali)}
               />
             ) : (
-              <button
+              <button type="button"
                 onClick={() => setMonth(currentMonth())}
                 className="rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-semibold text-muted hover:text-ink"
               >

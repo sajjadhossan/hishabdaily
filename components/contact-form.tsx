@@ -23,6 +23,7 @@ export function ContactFormModal({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: form only re-initializes when the modal opens or the edited contact changes
   useEffect(() => {
     if (!open) return;
     setName(editing?.name || initialName || "");

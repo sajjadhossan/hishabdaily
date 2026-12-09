@@ -1,6 +1,6 @@
 {
   "name": "hishabdaily",
-  "version": "1.1.20",
+  "version": "1.1.21",
   "private": true,
   "description": "হিসাব — ব্যক্তিগত আয়-ব্যয়, দেনা-পাওনা ও নিয়মিত কেনাকাটার ট্র্যাকার",
   "scripts": {
@@ -15,6 +15,7 @@
     "lint:knip": "node scripts/knip.cjs",
     "lint:biome": "biome lint .",
     "lint:all": "pnpm lint:knip && pnpm lint:biome",
+    "typecheck": "tsc --noEmit",
     "predev": "node scripts/copy-import-assets.cjs",
     "prebuild": "node scripts/copy-import-assets.cjs",
     "version:get": "node scripts/version.cjs get",
