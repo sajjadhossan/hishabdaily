@@ -1,6 +1,6 @@
 {
   "name": "hishabdaily",
-  "version": "1.1.19",
+  "version": "1.1.20",
   "private": true,
   "description": "হিসাব — ব্যক্তিগত আয়-ব্যয়, দেনা-পাওনা ও নিয়মিত কেনাকাটার ট্র্যাকার",
   "scripts": {
@@ -25,7 +25,8 @@
     "check:recurrence": "node scripts/check-recurrence.cjs",
     "check:backup": "node scripts/check-backup.cjs",
     "check:performance": "node scripts/check-performance.cjs",
-    "check:all": "pnpm check:insights && pnpm check:recurrence && pnpm check:backup && pnpm check:performance"
+    "check:summary": "node scripts/check-summary.cjs",
+    "check:all": "pnpm check:insights && pnpm check:recurrence && pnpm check:backup && pnpm check:performance && pnpm check:summary"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",

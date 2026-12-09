@@ -10,6 +10,7 @@ import {
   PiggyBank,
   Plus,
   ReceiptText,
+  Share2,
   TrendingUp,
 } from "lucide-react";
 import { ReportBuilder } from "@/components/report-builder";
@@ -31,6 +32,8 @@ import {
 } from "@/lib/utils";
 import { accountStats, categoryStats, inMonth, topExpenses, totals } from "@/lib/stats";
 import { csvFileName, transactionsToCsv } from "@/lib/backup";
+import { buildMonthlySummary } from "@/lib/share-summary";
+import { shareText } from "@/lib/share";
 import { useToast } from "@/components/ui";
 
 type Mode = "month" | "year";
@@ -110,6 +113,25 @@ export default function ReportsPage() {
     toast("CSV ফাইল ডাউনলোড হয়েছে");
   }
 
+  async function shareSummary() {
+    if (!periodTx.length) {
+      toast("এই মাসে কোনো লেনদেন নেই", "error");
+      return;
+    }
+    const text = buildMonthlySummary({
+      transactions,
+      categories: settings.categories,
+      settings,
+      month,
+    });
+    const result = await shareText(text, `হিসাব — ${monthLabel(month, bengali)}`);
+    if (result === "copied") {
+      toast("সারাংশ কপি হয়েছে — যেখানে চান পেস্ট করুন");
+    } else if (result === "failed") {
+      toast("শেয়ার করা যায়নি — আবার চেষ্টা করুন", "error");
+    }
+  }
+
   return (
     <div>
       <PageHeader
@@ -123,9 +145,22 @@ export default function ReportsPage() {
         }
         action={
           view === "overview" ? (
-            <Button variant="outline" size="sm" onClick={exportCsv}>
-              <Download className="size-4" /> CSV
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {mode === "month" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={shareSummary}
+                  aria-label="মাসিক সারাংশ শেয়ার"
+                >
+                  <Share2 className="size-4" />
+                  <span className="hidden sm:inline">সারাংশ</span>
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" onClick={exportCsv}>
+                <Download className="size-4" /> CSV
+              </Button>
+            </div>
           ) : null
         }
       />
