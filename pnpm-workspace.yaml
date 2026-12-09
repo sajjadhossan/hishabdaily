@@ -4,6 +4,12 @@ packages:
 overrides:
   postcss: "^8.5.33"
   "@grpc/grpc-js": "^1.13.6"
+  # security patches (pnpm audit 2026-12-09)
+  cross-spawn: "^7.1.0"
+  dompurify: "^3.5.0"
+  websocket-driver: "^0.8.1"
+  tar: "^8.0.0"
+  minimatch: "^11.0.10"
 
 allowBuilds:
   '@firebase/util': true
