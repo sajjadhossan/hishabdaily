@@ -24,7 +24,7 @@ import {
   type User,
 } from "firebase/auth";
 import { firebaseReady, googleClientId } from "./firebase";
-import { cacheDriveCredential, driveProvider } from "./google";
+import { cacheDriveCredential } from "./google";
 import { nativeGoogleSignIn } from "./native-google";
 import { isNativeApk } from "./updater";
 
@@ -173,11 +173,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const provider = driveProvider();
+    // Web: সাইন-ইনে শুধু basic profile/email চাই — Drive scope পরে
+    // ব্যাকআপ চালু করার সময় আলাদাভাবে নেওয়া হবে (getDriveAccessToken)।
+    // এতে OAuth consent screen-এর sensitive-scope ব্লক এড়ানো যায়।
+    const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     try {
-      const result = await signInWithPopup(auth, provider);
-      cacheDriveCredential(result);
+      await signInWithPopup(auth, provider);
     } catch (err) {
       const code = (err as { code?: string })?.code || "";
       if (
