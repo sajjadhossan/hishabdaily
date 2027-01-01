@@ -552,13 +552,14 @@ export default function ImportPage() {
           };
           const result = await parseImportFile(file, onProgress);
           if (wasImported(result.fileHash)) {
-            toast(`${file.name} — আগেই ইম্পোর্ট করা হয়েছে, বাদ দিলাম।`, "info");
-            continue;
+            // একই ফাইল আগে ইম্পোর্ট হয়েছে হতে পারে, কিন্তু এর ভেতরে নতুন লেনদেন থাকতে পারে।
+            // তাই পুরো ফাইল বাদ না দিয়ে row-level ডুপ্লিকেট চেক করতে দেব।
+            toast(`${file.name} — এই ফাইলটা আগে ইম্পোর্ট হয়েছিল, তবুও নতুন লেনদেন আছে কিনা চেক করছি…`, "info");
           }
           parsed.push(result);
         }
         if (!parsed.length) {
-          toast("সব ফাইল আগেই ইম্পোর্ট করা হয়েছে — নতুন করে কিছু যোগ করা হয়নি।", "info");
+          toast("ফাইল থেকে কোনো লেনদেন পাওয়া যায়নি।", "info");
           return;
         }
 
