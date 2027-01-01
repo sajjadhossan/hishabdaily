@@ -1,9 +1,9 @@
-/* ── ফাইল ইম্পোর্ট পাইপleine ─────────────────────────────────────────
+/* ── ফাইল ইম্পোর্ট পাইপলাইন ─────────────────────────────────────────
    PDF, Excel, CSV, JSON, টেক্সট → পরিস্কার পরীক্ষিত rows
-   - Operating-month filter: শুধুrunning monthের নতুন লেনদেন accepted
-   - Duplicate detection: known fingerprints ও known IDs লগ করে বাধা
-   - Canonical CSV mapping: all 14 headers standardized
-   - History recording: আবারির জন্য ফাইল হ্যাশ ট্র্যাক
+   - সব মাস স্ক্যান: month/date/amount মিলিয়ে summary দেখায়
+   - Duplicate detection: known fingerprints/history দিয়ে আগে থাকা বাদ
+   - Canonical CSV mapping: 15 headers standardized
+   - History recording: আবার import হলে fingerprint দিয়ে dedupe
    ✅ Lossless; Bengali text support; legacy format accept.
 */
 
@@ -103,31 +103,22 @@ export async function parseImportFile(
     skippedLines = parsePlainText(text).rows.length - rows.length;
   }
 
-  // ── Phase 2: Running-month filter ────────────────────────────
-  // Only transactions for the current YYYY-MM month are allowed.
-  // Old transactions (previous months/years) are blocked/flagged.
-
-  const monthFilteredRows: ParsedRow[] = [];
-  const blockedOldRows: ParsedRow[] = [];
-
-  for (const row of rows) {
-    // তারিখ আছে এবং চলতি মাসের — accept
-    // তারিখ নেই — review-এর জন্য রেখে দাও (block করব না)
-    // তারিখ আছে কিন্তু অন্য মাসের — block
-    if (!row.date) {
-      monthFilteredRows.push(row);
-    } else if (currentMonth().startsWith(row.date.slice(0, 7))) {
-      monthFilteredRows.push(row);
-    } else {
-      blockedOldRows.push(row);
-    }
-  }
+  // ── Phase 2: Month/Date summary (no hard block) ───────────────
+  // সব মাসের লেনদেন স্ক্যান করা হবে। কোন মাসে কত আছে দেখানো হবে।
+  // ডুপ্লিকেট/আগে থাকা লেনদেন বাদ যাবে, নতুনগুলো যোগ করার অপশন থাকবে।
 
   const runningMonth = currentMonth();
-  if (blockedOldRows.length > 0) {
-    warnings.push(
-      `${blockedOldRows.length} টি লেনদেন চলতি মাস (${runningMonth}) এর নয় — তাই যোগ করা হয়নি (শুধু চলতি মাসের নতুন লেনদেন যোগ হবে)।`,
-    );
+  const byMonth = new Map<string, number>();
+  for (const row of rows) {
+    const m = row.date ? row.date.slice(0, 7) : "তারিখ নেই";
+    byMonth.set(m, (byMonth.get(m) || 0) + 1);
+  }
+  if (byMonth.size > 0) {
+    const monthSummary = [...byMonth.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([m, n]) => `${m}: ${n}টি`)
+      .join(", ");
+    warnings.push(`মাস অনুযায়ী পাওয়া গেছে — ${monthSummary}`);
   }
 
   // ── Phase 3: Duplicate detection ─────────────────────────────
@@ -136,7 +127,7 @@ export async function parseImportFile(
   const dedupedRows: ParsedRow[] = [];
   const duplicateRows: ParsedRow[] = [];
 
-  for (const row of monthFilteredRows) {
+  for (const row of rows) {
     if (knownFingerprints().has(row.fingerprint ?? "")) {
       duplicateRows.push(row);
     } else {
@@ -146,7 +137,7 @@ export async function parseImportFile(
 
   if (duplicateRows.length > 0) {
     warnings.push(
-      `${duplicateRows.length} টি ডুপ্লিকেট লেনদেন পাওয়া গেছে (আগে ইম্পোর্ট/রেকর্ড আছে) — আবার যোগ করা হয়নি।`,
+      `${duplicateRows.length} টি ডুপ্লিকেট লেনদেন পাওয়া গেছে (আগে ইম্পোর্ট/রেকর্ড আছে) — এগুলো আবার যোগ হবে না।`,
     );
   }
 
@@ -155,9 +146,9 @@ export async function parseImportFile(
   // ── Phase 4: Post-filter validation ──────────────────────────
 
   if (!rows.length) {
-    if (blockedOldRows.length > 0 || duplicateRows.length > 0) {
+    if (duplicateRows.length > 0) {
       warnings.push(
-        `নতুন যোগ করার মতো চলতি মাস (${runningMonth}) এর কোনো লেনদেন পাওয়া যায়নি।`,
+        `এই ফাইলে নতুন যোগ করার মতো লেনদেন নেই — যেগুলো পাওয়া গেছে সেগুলো আগে থেকেই আছে।`,
       );
     } else {
       warnings.push("এই ফাইলে কোনো তারিখ/টাকার অঙ্ক শনাক্ত করা যায়নি। ফাইলের একটা নমুনা আমার কাছে পাঠালে পার্সার মানিয়ে নেব।");
