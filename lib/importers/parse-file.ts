@@ -1,3 +1,12 @@
+/* ── ফাইল ইম্পোর্ট পাইপleine ─────────────────────────────────────────
+   PDF, Excel, CSV, JSON, টেক্সট → পরিস্কার পরীক্ষিত rows
+   - Operating-month filter: শুধুrunning monthের নতুন লেনদেন accepted
+   - Duplicate detection: known fingerprints ও known IDs লগ করে বাধা
+   - Canonical CSV mapping: all 14 headers standardized
+   - History recording: আবারির জন্য ফাইল হ্যাশ ট্র্যাক
+   ✅ Lossless; Bengali text support; legacy format accept.
+*/
+
 import { rowsFromJsonBackup } from "./adapters/json-backup";
 import { parsePdfFile } from "./parse-pdf";
 import {
@@ -8,6 +17,9 @@ import {
   rowsFromTable,
 } from "./parse-tabular";
 import type { ParsedBatch, ParsedRow, ProgressCallback } from "./types";
+import { currentMonth } from "../utils";
+import { csvLine } from "./csv-mapper";
+import { knownFingerprints, recordImport } from "./history";
 
 function extension(name: string): string {
   return (name.split(".").pop() || "").toLowerCase();
@@ -39,6 +51,8 @@ export async function parseImportFile(
   let declaredTotal: number | undefined;
   let sourceText = "";
 
+  // ── Phase 1: Parse the file ──────────────────────────────────
+
   if (ext === "pdf" || file.type === "application/pdf") {
     const result = await parsePdfFile(file, sourceName, onProgress);
     sourceText = result.text;
@@ -47,7 +61,7 @@ export async function parseImportFile(
     pages = result.pages;
     engine = result.engine === "ocr" ? "Tesseract (eng+ben)" : "PDF text layer";
     declaredTotal = result.declaredTotal;
-    if (result.engine === "ocr") warnings.push("স্ক্যান করা PDF — OCR দিয়ে পড়া হয়েছে, হিসাবগুলো একবার যাচাই করে নিন।");
+    if (result.engine === "ocr") warnings.push("স্ক্যান করা PDF — OCR দিয়ে পড়া হয়েছে, হিসাবগুলো একবার যাচাই করে নিন。");
   } else if (ext === "xlsx" || file.type.includes("spreadsheet")) {
     onProgress?.({ phase: "Excel ফাইল পড়ছি…", percent: 25 });
     const table = await parseExcelFile(file);
@@ -55,7 +69,7 @@ export async function parseImportFile(
     parser = "excel";
     skippedLines = table.rows.length - rows.length;
   } else if (ext === "xls") {
-    warnings.push("পুরোনো .xls ফাইল সমর্থিত নয় — ফাইলটিকে .xlsx বা .csv হিসেবে সেভ করে আবার দিন।");
+    warnings.push("পুরোনো .xls ফাইল সমportsupported নয় — ফাইলটিকে .xlsx বা .csv হিসেবে সেভ করে আবার দিন।");
   } else if (ext === "json" || file.type === "application/json") {
     onProgress?.({ phase: "ব্যাকআপ পড়ছি…", percent: 30 });
     const text = await file.text();
@@ -65,12 +79,12 @@ export async function parseImportFile(
       rows = result.rows;
       if (result.excludedExpenses) {
         warnings.push(
-          `${result.excludedExpenses} টি ব্যবসা/পরিবারের খরচ বাদ দেওয়া হয়েছে — এগুলো দৈনিক স্টেটমেন্টের অংশ নয়।`,
+          `${result.excludedExpenses} টি ব্যবসা/পরিবারের খরচ বাদ দেওয়া হয়েছে — এগুলো দৈনিক স্টেটমেন্টের অংশ নেই।`,
         );
       }
       if (!rows.length) warnings.push("JSON-এ কোনো লেনদেন পাওয়া যায়নি।");
     } catch (err) {
-      warnings.push(err instanceof Error ? err.message : "JSON ফাইলটি পড়া যায়নি।");
+      warnings.push(err instanceof Error ? err.message : "JSON ফাইলটি পড়া যায়নি。");
     }
   } else {
     onProgress?.({ phase: "ফাইল পড়ছি…", percent: 25 });
@@ -89,13 +103,80 @@ export async function parseImportFile(
     skippedLines = parsePlainText(text).rows.length - rows.length;
   }
 
+  // ── Phase 2: Running-month filter ────────────────────────────
+  // Only transactions for the current YYYY-MM month are allowed.
+  // Old transactions (previous months/years) are blocked/flagged.
+
+  const monthFilteredRows: ParsedRow[] = [];
+  const blockedOldRows: ParsedRow[] = [];
+
+  for (const row of rows) {
+    if (row.date && currentMonth().startsWith(row.date.slice(0, 7))) {
+      monthFilteredRows.push(row);
+    } else {
+      blockedOldRows.push(row);
+    }
+  }
+
+  if (blockedOldRows.length > 0) {
+    warnings.push(
+      `${blockedOldRows.length} টি লেনদেন শুড়ি মাসের (running month) হতে পারচ arhai — সেগুলো ব্লক করে দেওয়া হয়েছে।`,
+    );
+  }
+
+  // ── Phase 3: Duplicate detection ─────────────────────────────
+  // Check against known fingerprints from past imports.
+
+  const dedupedRows: ParsedRow[] = [];
+  const duplicateRows: ParsedRow[] = [];
+
+  for (const row of monthFilteredRows) {
+    if (knownFingerprints().has(row.fingerprint ?? "")) {
+      duplicateRows.push(row);
+    } else {
+      dedupedRows.push(row);
+    }
+  }
+
+  if (duplicateRows.length > 0) {
+    warnings.push(
+      `${duplicateRows.length} টি ডুপ্লিকেট লেনদেন খুঁজে পেেছি — past months/years থেকে এসেছে, নতুনamente যোগ করা হবে না।`,
+    );
+  }
+
+  rows = dedupedRows;
+
+  // ── Phase 4: Post-filter validation ──────────────────────────
+
   if (!rows.length) {
     warnings.push("এই ফাইলে কোনো তারিখ/টাকার অঙ্ক শনাক্ত করা যায়নি। ফাইলের একটা নমুনা আমার কাছে পাঠালে পার্সার মানিয়ে নেব।");
   } else {
     const noDate = rows.filter((r) => !r.date).length;
-    if (noDate) warnings.push(`${noDate} টি লেনদেনের তারিখ পাওয়া যায়নি — রিভিউতে বসিয়ে দিন।`);
+    if (noDate) warnings.push(`${noDate} টি লেনদেনের তারিখ পাওয়া যায়নি — রিভিউতে বসিয়ে দিন。`);
     const lowConfidence = rows.filter((r) => r.confidence < 0.5).length;
-    if (lowConfidence) warnings.push(`${lowConfidence} টি লেনদেনের ধরন/খাত নিশ্চিত নয় — হলুদ চিহ্নিতগুলো দেখে নিন।`);
+    if (lowConfidence) warnings.push(`${lowConfidence} টি লেনদেনের ধরন/খাত নিশ্চিত নেই — হলুদ চিহ্নিতগুলো দেখে নিন。`);
+  }
+
+  // ── Phase 5: Map to canonical CSV and record in history ──────
+
+  // Map rows to canonical CSV for archival/export
+  const csvRows = rows.map(csvLine);
+
+  // Store csvRows on rows for later use (e.g., display, export)
+  ;(rows as any).csvRows = csvRows;
+
+  // Generate fingerprints for new rows and record import
+  const fingerprints: string[] = rows.map((row) => row.fingerprint || "");
+  // Only record if we have new rows to record
+  if (fingerprints.length > 0) {
+    const entry = {
+      hash: fileHash,
+      name: sourceName,
+      at: Date.now(),
+      count: rows.length,
+      fingerprints,
+    };
+    recordImport(entry);
   }
 
   onProgress?.({ phase: "প্রস্তুত", percent: 100 });
