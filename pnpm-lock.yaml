@@ -1864,8 +1864,8 @@ packages:
     engines: {node: '>=14.0.0'}
     hasBin: true
 
-  tar@8.1.5:
-    resolution: {integrity: sha512-59kJNNa8gqGzB/R+qFijxZx6HY0ItDoEutkEG9BY00b4vbJ9F3QdP4jLg9LkP6sG0fPSBL9wVSCrEhFRHEbjaA==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   tesseract.js-core@7.0.0:
@@ -2089,7 +2089,7 @@ snapshots:
       prompts: 2.4.2
       rimraf: 6.1.4
       semver: 7.8.6
-      tar: 8.1.5
+      tar: 8.2.3
       tslib: 2.9.1
       xcode: 4.0.0
       xml2js: 0.6.2
@@ -3769,7 +3769,7 @@ snapshots:
       - tsx
       - yaml
 
-  tar@8.1.5: {}
+  tar@8.2.3: {}
 
   tesseract.js-core@7.0.0: {}
 
