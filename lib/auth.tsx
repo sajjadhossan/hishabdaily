@@ -57,6 +57,7 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function authErrorText(err: unknown): string {
   const code = (err as { code?: string })?.code || "";
+  const msg = ((err as Error)?.message || "").replace("Firebase: ", "").trim();
   const map: Record<string, string> = {
     "auth/invalid-email": "ইমেইলের ফরম্যাট সঠিক নয়।",
     "auth/user-not-found": "এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।",
@@ -79,12 +80,11 @@ export function authErrorText(err: unknown): string {
       "এই ইমেইলে অন্য পদ্ধতিতে অ্যাকাউন্ট আছে। সেই পদ্ধতিতে সাইন ইন করুন।",
     "auth/requires-recent-login": "নিরাপত্তার জন্য আবার সাইন ইন করুন।",
     NO_CLIENT_ID: "Google Web Client ID সেট করা নেই। সেটআপ পেজ থেকে Client ID দিন।",
-    SIGN_IN_FAILED: "Google অ্যাকাউন্ট বাছাই ব্যর্থ হয়েছে। আবার চেষ্টা করুন।",
-    BAD_CREDENTIAL: "Google অ্যাকাউন্ট থেকে তথ্য পাওয়া যায়নি। আবার চেষ্টা করুন।",
   };
   if (map[code]) return map[code];
-  const msg = (err as Error)?.message || "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।";
-  return msg.replace("Firebase: ", "");
+  // নেটিভ প্লাগিনের এরর কোডে আসল বার্তা দেখাই (ডায়াগনস্টিক কাজে লাগে)
+  if (msg) return msg;
+  return "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।";
 }
 
 function mapUser(u: User): AppUser {
@@ -167,10 +167,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!serverClientId) {
         throw new Error("Google Web Client ID সেট করা নেই। সেটআপ পেজ থেকে Client ID দিন।");
       }
-      const account = await nativeGoogleSignIn(serverClientId);
-      const credential = GoogleAuthProvider.credential(account.idToken);
-      await signInWithCredential(auth, credential);
-      return;
+      try {
+        const account = await nativeGoogleSignIn(serverClientId);
+        const credential = GoogleAuthProvider.credential(account.idToken);
+        await signInWithCredential(auth, credential);
+        return;
+      } catch (nativeErr) {
+        const code = (nativeErr as { code?: string })?.code || "";
+        const msg = ((nativeErr as Error)?.message || "").toLowerCase();
+        const cancelled =
+          msg.includes("cancel") ||
+          msg.includes("canceled") ||
+          msg.includes("user canceled");
+        if (cancelled) throw nativeErr;
+        // নেটিভ Credential Manager ব্যর্থ হলে web ফ্লোতে fallback
+        console.warn("Native Google sign-in failed, falling back to web flow", code, msg);
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        try {
+          await signInWithPopup(auth, provider);
+          return;
+        } catch (popupErr) {
+          const pCode = (popupErr as { code?: string })?.code || "";
+          if (
+            pCode === "auth/popup-blocked" ||
+            pCode === "auth/operation-not-supported-in-this-environment" ||
+            pCode === "auth/cancelled-popup-request"
+          ) {
+            await signInWithRedirect(auth, provider);
+            return;
+          }
+          // fallback-ও ব্যর্থ হলে আসল নেটিভ এররটাই দেখাই (বেশি diagnostic)
+          throw nativeErr;
+        }
+      }
     }
 
     // Web: সাইন-ইনে শুধু basic profile/email চাই — Drive scope পরে
