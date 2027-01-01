@@ -161,46 +161,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { auth } = await requireServices();
 
     if (isNativeApk()) {
-      // APK: ডিভাইসে লগইন করা Google অ্যাকাউন্টগুলোর নেটিভ বাছাই।
-      // কোনো ব্রাউজার পেজ বা বারবার লগইন নেই।
+      // APK: ডিভাইসে লগইন করা Google অ্যাকাউন্টগুলোর নেটিভ বাছাই (in-app)।
+      // ব্রাউজারে redirect না — নেটিভ প্লাগিন নিজেই Credential Manager/One Tap দেখাবে।
       const serverClientId = googleClientId();
       if (!serverClientId) {
         throw new Error("Google Web Client ID সেট করা নেই। সেটআপ পেজ থেকে Client ID দিন।");
       }
-      try {
-        const account = await nativeGoogleSignIn(serverClientId);
-        const credential = GoogleAuthProvider.credential(account.idToken);
-        await signInWithCredential(auth, credential);
-        return;
-      } catch (nativeErr) {
-        const code = (nativeErr as { code?: string })?.code || "";
-        const msg = ((nativeErr as Error)?.message || "").toLowerCase();
-        const cancelled =
-          msg.includes("cancel") ||
-          msg.includes("canceled") ||
-          msg.includes("user canceled");
-        if (cancelled) throw nativeErr;
-        // নেটিভ Credential Manager ব্যর্থ হলে web ফ্লোতে fallback
-        console.warn("Native Google sign-in failed, falling back to web flow", code, msg);
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
-        try {
-          await signInWithPopup(auth, provider);
-          return;
-        } catch (popupErr) {
-          const pCode = (popupErr as { code?: string })?.code || "";
-          if (
-            pCode === "auth/popup-blocked" ||
-            pCode === "auth/operation-not-supported-in-this-environment" ||
-            pCode === "auth/cancelled-popup-request"
-          ) {
-            await signInWithRedirect(auth, provider);
-            return;
-          }
-          // fallback-ও ব্যর্থ হলে আসল নেটিভ এররটাই দেখাই (বেশি diagnostic)
-          throw nativeErr;
-        }
-      }
+      const account = await nativeGoogleSignIn(serverClientId);
+      const credential = GoogleAuthProvider.credential(account.idToken);
+      await signInWithCredential(auth, credential);
+      return;
     }
 
     // Web: সাইন-ইনে শুধু basic profile/email চাই — Drive scope পরে

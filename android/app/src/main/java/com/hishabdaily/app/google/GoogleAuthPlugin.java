@@ -1,7 +1,6 @@
 package com.hishabdaily.app.google;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.net.Uri;
@@ -24,7 +23,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.BeginSignInRequest;
+import com.google.android.gms.auth.api.identity.BeginSignInResult;
 import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.auth.api.identity.SignInCredential;
 import com.google.android.gms.common.api.Scope;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
@@ -35,18 +37,19 @@ import java.util.concurrent.Executor;
 /**
  * নেটিভ Google অ্যাকাউন্ট বাছাই + Drive অনুমতি।
  *
- * - সাইন-ইন: Android Credential Manager → ডিভাইসে লগইন করা Google অ্যাকাউন্টগুলোর
- *   নেটিভ বottom sheet। ID token Firebase-এ দিয়ে সাইন-ইন করা হয় (JS সাইডে)।
- * - Drive: Google Identity Services AuthorizationClient → একই ডিভাইস অ্যাকাউন্ট থেকে
- *   drive.file access token। কোনো ব্রাউজার/ওয়েব পেজ খোলা হয় না।
+ * - সাইন-ইন: প্রথমে Credential Manager চেষ্টা; ব্যর্থ হলে Identity SignInClient
+ *   (One Tap) fallback — ডিভাইসে লগইন করা Google অ্যাকাউন্টের নেটিভ শিট দেখায়।
+ * - Drive: Google Identity Services AuthorizationClient → drive.file access token।
  */
-@CapacitorPlugin(name = "GoogleAuth", requestCodes = { GoogleAuthPlugin.REQ_DRIVE })
+@CapacitorPlugin(name = "GoogleAuth", requestCodes = { GoogleAuthPlugin.REQ_DRIVE, GoogleAuthPlugin.REQ_SIGN_IN })
 public class GoogleAuthPlugin extends Plugin {
     private static final String TAG = "GoogleAuth";
     static final int REQ_DRIVE = 9021;
+    static final int REQ_SIGN_IN = 9022;
     private static final String DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
     private PluginCall pendingDriveCall;
+    private PluginCall pendingSignInCall;
 
     @PluginMethod
     public void isAvailable(PluginCall call) {
@@ -56,10 +59,6 @@ public class GoogleAuthPlugin extends Plugin {
         call.resolve(ret);
     }
 
-    /**
-     * serverClientId = Firebase-এর Google provider-এর Web Client ID।
-     * ID token-এর aud এই ক্লায়েন্ট আইডির সাথে মেলে — তাই Firebase গ্রহণ করে।
-     */
     @PluginMethod
     public void signIn(PluginCall call) {
         final String serverClientId = call.getString("serverClientId");
@@ -72,12 +71,20 @@ public class GoogleAuthPlugin extends Plugin {
             call.reject("NO_ACTIVITY", "অ্যাক্টিভিটি পাওয়া যায়নি।");
             return;
         }
+        if (pendingSignInCall != null) {
+            call.reject("IN_PROGRESS", "সাইন-ইন চলছে।");
+            return;
+        }
+        pendingSignInCall = call;
+        // প্রথমে Credential Manager, না হলে One Tap fallback
+        tryCredentialManager(activity, serverClientId.trim());
+    }
 
+    private void tryCredentialManager(Activity activity, String serverClientId) {
         try {
             GetGoogleIdOption googleIdOption = new GetGoogleIdOption.Builder()
-                    // ডিভাইসে লগইন করা সব Google অ্যাকাউন্ট দেখাতে false
                     .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(serverClientId.trim())
+                    .setServerClientId(serverClientId)
                     .setAutoSelectEnabled(false)
                     .build();
 
@@ -87,36 +94,74 @@ public class GoogleAuthPlugin extends Plugin {
 
             CredentialManager credentialManager = CredentialManager.create(activity);
             Executor executor = ContextCompat.getMainExecutor(activity);
-            CancellationSignal cancellationSignal = null;
 
             credentialManager.getCredentialAsync(
                     activity,
                     request,
-                    cancellationSignal,
+                    (CancellationSignal) null,
                     executor,
                     new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                         @Override
                         public void onResult(GetCredentialResponse result) {
                             try {
                                 JSObject data = extractCredential(result);
-                                // Drive অনুমতি আলাদা ফ্লো — সাইন-ইন ব্লক না করি
-                                call.resolve(data);
+                                resolveSignIn(data);
                             } catch (Exception e) {
                                 Log.e(TAG, "credential parse failed", e);
-                                call.reject("BAD_CREDENTIAL", safeMessage(e));
+                                // fallback to One Tap
+                                tryOneTap(activity, serverClientId);
                             }
                         }
 
                         @Override
                         public void onError(GetCredentialException e) {
-                            Log.w(TAG, "credential error", e);
-                            call.reject("SIGN_IN_FAILED", safeMessage(e));
+                            Log.w(TAG, "credential manager failed, trying one-tap", e);
+                            tryOneTap(activity, serverClientId);
                         }
                     }
             );
         } catch (Exception e) {
-            Log.e(TAG, "signIn failed", e);
-            call.reject("SIGN_IN_FAILED", safeMessage(e));
+            Log.e(TAG, "credential manager unavailable, trying one-tap", e);
+            tryOneTap(activity, serverClientId);
+        }
+    }
+
+    private void tryOneTap(Activity activity, String serverClientId) {
+        try {
+            BeginSignInRequest request = BeginSignInRequest.builder()
+                    .setGoogleIdTokenRequestOptions(
+                            BeginSignInRequest.GoogleIdTokenRequestOptions.builder()
+                                    .setSupported(true)
+                                    .setServerClientId(serverClientId)
+                                    .setFilterByAuthorizedAccounts(false)
+                                    .build()
+                    )
+                    .setAutoSelectEnabled(false)
+                    .build();
+
+            Identity.getSignInClient(activity).beginSignIn(request)
+                    .addOnSuccessListener(activity, (BeginSignInResult result) -> {
+                        try {
+                            activity.startIntentSenderForResult(
+                                    result.getPendingIntent().getIntentSender(),
+                                    REQ_SIGN_IN,
+                                    null,
+                                    0,
+                                    0,
+                                    0,
+                                    null
+                            );
+                        } catch (IntentSender.SendIntentException e) {
+                            rejectSignIn("SIGN_IN_FAILED", safeMessage(e));
+                        }
+                    })
+                    .addOnFailureListener(activity, (Exception e) -> {
+                        Log.w(TAG, "one-tap failed", e);
+                        rejectSignIn("SIGN_IN_FAILED", safeMessage(e));
+                    });
+        } catch (Exception e) {
+            Log.e(TAG, "one-tap unavailable", e);
+            rejectSignIn("SIGN_IN_FAILED", safeMessage(e));
         }
     }
 
@@ -189,16 +234,41 @@ public class GoogleAuthPlugin extends Plugin {
 
     @Override
     protected void handleOnActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode != REQ_DRIVE) return;
-        Activity activity = getActivity();
-        if (activity == null || pendingDriveCall == null) return;
-        try {
-            AuthorizationResult result = Identity.getAuthorizationClient(activity)
-                    .getAuthorizationResultFromIntent(data);
-            finishDrive(result);
-        } catch (Exception e) {
-            Log.e(TAG, "drive result failed", e);
-            rejectPending("AUTH_FAILED", safeMessage(e));
+        if (requestCode == REQ_DRIVE) {
+            Activity activity = getActivity();
+            if (activity == null || pendingDriveCall == null) return;
+            try {
+                AuthorizationResult result = Identity.getAuthorizationClient(activity)
+                        .getAuthorizationResultFromIntent(data);
+                finishDrive(result);
+            } catch (Exception e) {
+                Log.e(TAG, "drive result failed", e);
+                rejectPending("AUTH_FAILED", safeMessage(e));
+            }
+            return;
+        }
+
+        if (requestCode == REQ_SIGN_IN) {
+            Activity activity = getActivity();
+            if (activity == null || pendingSignInCall == null) return;
+            try {
+                SignInCredential credential = Identity.getSignInClient(activity).getSignInCredentialFromIntent(data);
+                String idToken = credential.getGoogleIdToken();
+                if (idToken == null || idToken.isEmpty()) {
+                    rejectSignIn("BAD_CREDENTIAL", "Google ID token পাওয়া যায়নি।");
+                    return;
+                }
+                JSObject ret = new JSObject();
+                ret.put("idToken", idToken);
+                ret.put("email", nullToEmpty(credential.getId()));
+                ret.put("name", nullToEmpty(credential.getDisplayName()));
+                Uri photo = credential.getProfilePictureUri();
+                ret.put("photo", photo == null ? "" : photo.toString());
+                resolveSignIn(ret);
+            } catch (Exception e) {
+                Log.e(TAG, "one-tap result failed", e);
+                rejectSignIn("SIGN_IN_FAILED", safeMessage(e));
+            }
         }
     }
 
@@ -214,6 +284,18 @@ public class GoogleAuthPlugin extends Plugin {
         PluginCall call = pendingDriveCall;
         pendingDriveCall = null;
         if (call != null) call.resolve(ret);
+    }
+
+    private void resolveSignIn(JSObject data) {
+        PluginCall call = pendingSignInCall;
+        pendingSignInCall = null;
+        if (call != null) call.resolve(data);
+    }
+
+    private void rejectSignIn(String code, String message) {
+        PluginCall call = pendingSignInCall;
+        pendingSignInCall = null;
+        if (call != null) call.reject(code, message);
     }
 
     private void rejectPending(String code, String message) {
