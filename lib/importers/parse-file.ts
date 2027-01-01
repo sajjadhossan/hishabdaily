@@ -111,16 +111,22 @@ export async function parseImportFile(
   const blockedOldRows: ParsedRow[] = [];
 
   for (const row of rows) {
-    if (row.date && currentMonth().startsWith(row.date.slice(0, 7))) {
+    // তারিখ আছে এবং চলতি মাসের — accept
+    // তারিখ নেই — review-এর জন্য রেখে দাও (block করব না)
+    // তারিখ আছে কিন্তু অন্য মাসের — block
+    if (!row.date) {
+      monthFilteredRows.push(row);
+    } else if (currentMonth().startsWith(row.date.slice(0, 7))) {
       monthFilteredRows.push(row);
     } else {
       blockedOldRows.push(row);
     }
   }
 
+  const runningMonth = currentMonth();
   if (blockedOldRows.length > 0) {
     warnings.push(
-      `${blockedOldRows.length} টি লেনদেন শুড়ি মাসের (running month) হতে পারচ arhai — সেগুলো ব্লক করে দেওয়া হয়েছে।`,
+      `${blockedOldRows.length} টি লেনদেন চলতি মাস (${runningMonth}) এর নয় — তাই যোগ করা হয়নি (শুধু চলতি মাসের নতুন লেনদেন যোগ হবে)।`,
     );
   }
 
@@ -140,7 +146,7 @@ export async function parseImportFile(
 
   if (duplicateRows.length > 0) {
     warnings.push(
-      `${duplicateRows.length} টি ডুপ্লিকেট লেনদেন খুঁজে পেেছি — past months/years থেকে এসেছে, নতুনamente যোগ করা হবে না।`,
+      `${duplicateRows.length} টি ডুপ্লিকেট লেনদেন পাওয়া গেছে (আগে ইম্পোর্ট/রেকর্ড আছে) — আবার যোগ করা হয়নি।`,
     );
   }
 
@@ -149,12 +155,18 @@ export async function parseImportFile(
   // ── Phase 4: Post-filter validation ──────────────────────────
 
   if (!rows.length) {
-    warnings.push("এই ফাইলে কোনো তারিখ/টাকার অঙ্ক শনাক্ত করা যায়নি। ফাইলের একটা নমুনা আমার কাছে পাঠালে পার্সার মানিয়ে নেব।");
+    if (blockedOldRows.length > 0 || duplicateRows.length > 0) {
+      warnings.push(
+        `নতুন যোগ করার মতো চলতি মাস (${runningMonth}) এর কোনো লেনদেন পাওয়া যায়নি।`,
+      );
+    } else {
+      warnings.push("এই ফাইলে কোনো তারিখ/টাকার অঙ্ক শনাক্ত করা যায়নি। ফাইলের একটা নমুনা আমার কাছে পাঠালে পার্সার মানিয়ে নেব।");
+    }
   } else {
     const noDate = rows.filter((r) => !r.date).length;
-    if (noDate) warnings.push(`${noDate} টি লেনদেনের তারিখ পাওয়া যায়নি — রিভিউতে বসিয়ে দিন。`);
+    if (noDate) warnings.push(`${noDate} টি লেনদেনের তারিখ পাওয়া যায়নি — রিভিউতে বসিয়ে দিন।`);
     const lowConfidence = rows.filter((r) => r.confidence < 0.5).length;
-    if (lowConfidence) warnings.push(`${lowConfidence} টি লেনদেনের ধরন/খাত নিশ্চিত নেই — হলুদ চিহ্নিতগুলো দেখে নিন。`);
+    if (lowConfidence) warnings.push(`${lowConfidence} টি লেনদেনের ধরন/খাত নিশ্চিত নেই — হলুদ চিহ্নিতগুলো দেখে নিন।`);
   }
 
   // ── Phase 5: Map to canonical CSV and record in history ──────
